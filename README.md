@@ -5,28 +5,30 @@ Spiele im Browser. Reines HTML, CSS und JavaScript, ohne Server und ohne Build-S
 - **Fabrik** (`/`): von der Werkbank zur Nanofabrik.
 - **Volle Kraft** (`/zug/`): einen Zug zusammenstellen und zufriedene Fahrgäste ans Ziel bringen.
 - **Letztes Licht** (`/licht/`): Tower Defense als Roguelike in 3D, das letzte Leuchtfeuer gegen die Schatten verteidigen.
+- **Sperrzone** (`/horde/`): Militär gegen Zombies in 3D, eine Festung ausbauen und fünfzehn Wellen aufhalten.
 
 Jedes Spiel hat seinen eigenen Spielstand.
 
 ## Lokal starten
 
 ```sh
-npm start        # http://localhost:8000, dazu /zug/ und /licht/, braucht Python 3
+npm start        # http://localhost:8000, dazu /zug/, /licht/ und /horde/, braucht Python 3
 npm test         # Tests der Spiellogik, braucht Node 22 oder neuer
 npm run balance  # simuliert einen Spieler und zeigt, wann er was erreicht
 npm run balance -- 3 10 60 manufaktur 10  # aktiv, mit Ausrichtung, ab 10 Patenten
 npm run balance:zug  # dasselbe für das Zugspiel
 npm run balance:licht -- 60 1  # ein Bot spielt je 60 Nächte der Stufe 1 ohne, mit halbem und mit vollem Schrein
+npm run balance:horde -- 40 1  # dasselbe für Sperrzone, mit STAND=0, 1 oder 2 davor nur ein Ausbau des Hauptquartiers
 npm run balance -- 2 12 15  # 2 Klicks/s, 12 Stunden, je Stunde 15 Minuten mit Großaufträgen
 ```
 
-`index.html` direkt per Doppelklick zu öffnen funktioniert nicht, weil Browser JavaScript-Module nur über HTTP laden. Es gibt keine Abhängigkeiten zu installieren, Three.js liegt für „Letztes Licht“ fertig in `licht/vendor/`.
+`index.html` direkt per Doppelklick zu öffnen funktioniert nicht, weil Browser JavaScript-Module nur über HTTP laden. Es gibt keine Abhängigkeiten zu installieren, Three.js liegt für beide 3D-Spiele fertig in `licht/vendor/`.
 
 ## Veröffentlichen mit GitHub Pages
 
 Einmalig auf GitHub: **Settings → Pages → Build and deployment**, dort „Deploy from a branch“ und den Branch `main` mit Ordner `/ (root)` wählen. Danach ist jeder Push auf `main` nach ein bis zwei Minuten unter <https://grimmi.github.io/allidle/> online.
 
-Vor jeder Veröffentlichung `VERSION` des geänderten Spiels hochzählen (`js/data.js`, `zug/js/data.js` oder `licht/js/data.js`). Die Spiele zeigen sie unter „Firma“, „Mehr“ und im Startmenü an, so ist erkennbar, ob ein Gerät schon den neuen Stand hat.
+Vor jeder Veröffentlichung `VERSION` des geänderten Spiels hochzählen (`js/data.js`, `zug/js/data.js`, `licht/js/data.js` oder `horde/js/data.js`). Die Spiele zeigen sie unter „Firma“, „Mehr“ und im Startmenü an, so ist erkennbar, ob ein Gerät schon den neuen Stand hat.
 
 ## Auf dem Handy
 
@@ -55,6 +57,8 @@ Das Zugspiel ist unter `zug/js/` genauso aufgeteilt, dazu kommt `scene.js` mit d
 
 Gespeichert wird zwischen den Wellen. Die Grafik schaltet auf schwachen Geräten von selbst herunter, in der Pause lässt sie sich fest einstellen.
 
+„Sperrzone“ unter `horde/js/` ist genauso aufgeteilt, nur ohne `map.js`. Die Spiellogik kennt bloß den Abstand zur Festung und die Lage quer zur Straße. Wie das aussieht, entscheidet `scene.js`: hochkant eine Bastion, auf die die Horde von oben zuläuft, im Querformat ein Turm in Seitenansicht.
+
 Die Spielstände liegen im `localStorage` des Browsers. In Fabrik und Zugspiel lassen sie sich als Text exportieren und importieren. Die IDs in `data.js` stehen in Spielständen, also nachträglich nicht umbenennen.
 
-Schriften: Barlow Semi Condensed und Grenze Gotisch, beide SIL Open Font License (`fonts/LICENSE-*.txt`). 3D: Three.js, MIT (`licht/vendor/LICENSE-three.txt`).
+Schriften: Barlow Semi Condensed, Grenze Gotisch und Saira Stencil One, alle SIL Open Font License (`fonts/LICENSE-*.txt`). 3D: Three.js, MIT (`licht/vendor/LICENSE-three.txt`).
