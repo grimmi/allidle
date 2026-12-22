@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Volle Kraft</title>
+  <meta name="description" content="Ein Idle Game: Stell deinen Zug zusammen und bring zufriedene Fahrgäste ans Ziel.">
+  <meta name="theme-color" content="#173a86">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="../fonts/barlow-semi-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-view="train">
+  <header class="board">
+    <h1>Volle Kraft</h1>
+    <p class="money" id="money">0 €</p>
+    <p class="figures"><span id="rate"></span><span id="mood"></span></p>
+  </header>
+
+  <noscript><p class="noscript">Dieses Spiel braucht JavaScript.</p></noscript>
+
+  <main>
+    <section class="ride" aria-label="Fahrt">
+      <svg id="scene" aria-hidden="true"></svg>
+      <p class="caption"><span id="ride-text"></span><span id="ride-numbers"></span></p>
+    </section>
+
+    <div class="dock">
+      <button class="push" id="push" type="button">
+        <i id="pressure" aria-hidden="true"></i>
+        <strong id="push-label"></strong>
+        <span id="push-effect"></span>
+      </button>
+      <nav class="tabs" id="tabs" aria-label="Bereiche">
+        <button type="button" data-view="train" aria-current="true">Zug<span class="badge" id="train-badge" hidden>neu</span></button>
+        <button type="button" data-view="comfort">Komfort</button>
+        <button type="button" data-view="routes">Strecken<span class="badge" id="routes-badge" hidden>neu</span></button>
+        <button type="button" data-view="more">Mehr</button>
+      </nav>
+    </div>
+
+    <section class="plate" data-panel="train" aria-labelledby="train-title">
+      <h2 id="train-title">Zug</h2>
+      <p class="hint" id="train-text"></p>
+      <ul id="coaches"></ul>
+      <h3>Lok</h3>
+      <ul id="loco"></ul>
+    </section>
+
+    <section class="plate" data-panel="comfort" aria-labelledby="comfort-title">
+      <h2 id="comfort-title">Zufriedenheit</h2>
+      <p class="hint" id="mood-text"></p>
+      <dl class="moods">
+        <div><dt>Tempo</dt><dd id="speed-text"></dd><div class="track" aria-hidden="true"><i id="speed-bar"></i></div></div>
+        <div><dt>Komfort</dt><dd id="comfort-text"></dd><div class="track" aria-hidden="true"><i id="comfort-bar"></i></div></div>
+      </dl>
+      <ul id="comfort-list"></ul>
+    </section>
+
+    <section class="plate" data-panel="routes" aria-labelledby="routes-title">
+      <h2 id="routes-title">Strecken</h2>
+      <p class="hint" id="routes-text"></p>
+      <ul id="routes"></ul>
+      <h3>Nachfrage</h3>
+      <ul id="routes-list"></ul>
+    </section>
+
+    <section class="plate" data-panel="more" aria-labelledby="more-title">
+      <h2 id="more-title">Mehr</h2>
+      <dl class="stats">
+        <div><dt>Fahrten</dt><dd id="stat-trips"></dd></div>
+        <div><dt>Fahrgäste</dt><dd id="stat-passengers"></dd></div>
+        <div><dt>davon zufrieden</dt><dd id="stat-happy"></dd></div>
+        <div><dt>Einnahmen insgesamt</dt><dd id="stat-earned"></dd></div>
+      </dl>
+      <button class="quiet" id="open-save" type="button">Spielstand verwalten</button>
+      <p class="hint version" id="version"></p>
+    </section>
+  </main>
+
+  <dialog id="offline-dialog" aria-labelledby="offline-title">
+    <form method="dialog">
+      <h2 id="offline-title">Der Zug fuhr weiter</h2>
+      <p id="offline-text"></p>
+      <button class="go wide">Einsteigen</button>
+    </form>
+  </dialog>
+
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <form method="dialog">
+      <h2 id="save-title">Spielstand</h2>
+      <p>Das Spiel speichert automatisch in diesem Browser. Mit dem Text unten kannst du den Spielstand sichern oder auf ein anderes Gerät übertragen.</p>
+      <label for="save-text">Spielstand als Text</label>
+      <textarea id="save-text" rows="5" spellcheck="false" autocomplete="off"></textarea>
+      <p class="message" id="save-message" role="status"></p>
+      <div class="actions">
+        <button class="quiet" type="button" id="save-copy">Kopieren</button>
+        <button class="quiet" type="button" id="save-import">Text laden</button>
+        <button class="quiet danger" type="button" id="save-reset">Alles löschen</button>
+        <button class="go" value="close">Schließen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="paused-dialog" aria-labelledby="paused-title">
+    <h2 id="paused-title">In einem anderen Tab geöffnet</h2>
+    <p>Damit sich die Spielstände nicht überschreiben, ist das Spiel hier angehalten.</p>
+    <button class="go wide" type="button" id="resume">Hier weiterspielen</button>
+  </dialog>
+</body>
+</html>

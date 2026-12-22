@@ -1,13 +1,19 @@
 # allidle
 
-Ein Idle Game im Browser: von der Werkbank zur Nanofabrik. Reines HTML, CSS und JavaScript, ohne Server und ohne Build-Schritt.
+Idle Games im Browser. Reines HTML, CSS und JavaScript, ohne Server und ohne Build-Schritt.
+
+- **Fabrik** (`/`): von der Werkbank zur Nanofabrik.
+- **Volle Kraft** (`/zug/`): einen Zug zusammenstellen und zufriedene Fahrgäste ans Ziel bringen.
+
+Jedes Spiel hat seinen eigenen Spielstand.
 
 ## Lokal starten
 
 ```sh
-npm start        # http://localhost:8000, braucht Python 3
+npm start        # http://localhost:8000 und http://localhost:8000/zug/, braucht Python 3
 npm test         # Tests der Spiellogik, braucht Node 22 oder neuer
 npm run balance  # simuliert einen Spieler und zeigt, wann er was erreicht
+npm run balance:zug  # dasselbe für das Zugspiel
 npm run balance -- 2 12 15  # 2 Klicks/s, 12 Stunden, je Stunde 15 Minuten mit Großaufträgen
 ```
 
@@ -17,7 +23,7 @@ npm run balance -- 2 12 15  # 2 Klicks/s, 12 Stunden, je Stunde 15 Minuten mit G
 
 Einmalig auf GitHub: **Settings → Pages → Build and deployment**, dort „Deploy from a branch“ und den Branch `main` mit Ordner `/ (root)` wählen. Danach ist jeder Push auf `main` nach ein bis zwei Minuten unter <https://grimmi.github.io/allidle/> online.
 
-Vor jeder Veröffentlichung `VERSION` in `js/data.js` hochzählen. Das Spiel zeigt sie im Bereich „Firma“ an, so ist erkennbar, ob ein Gerät schon den neuen Stand hat.
+Vor jeder Veröffentlichung `VERSION` des geänderten Spiels hochzählen (`js/data.js` oder `zug/js/data.js`). Die Spiele zeigen sie unter „Firma“ und „Mehr“ an, so ist erkennbar, ob ein Gerät schon den neuen Stand hat.
 
 ## Auf dem Handy
 
@@ -31,6 +37,8 @@ Die Oberfläche ist zuerst für Handys gebaut, ab 960 px Breite stehen alle Bere
 | `js/game.js` | Spiellogik ohne Oberfläche |
 | `js/main.js` | Oberfläche, Speichern, Spielablauf |
 | `js/format.js` | Zahlen- und Zeitformat |
+
+Das Zugspiel ist unter `zug/js/` genauso aufgeteilt, dazu kommt `scene.js` für die gezeichnete Fahrt. Zahlenformat und Schrift teilen sich beide.
 
 Der Spielstand liegt im `localStorage` des Browsers und lässt sich im Spiel als Text exportieren und importieren. Die IDs in `data.js` stehen in Spielständen, also nachträglich nicht umbenennen.
 
