@@ -118,7 +118,8 @@ test('Zahlenformat', () => {
   assert.equal(formatNumber(999_999_999), '999,99 Mio.');
   assert.equal(formatNumber(1e9), '1,00 Mrd.');
   assert.equal(formatNumber(1e40), '1,00 × 10^40');
-  assert.equal(formatMoney(3), '3 €');
+  assert.equal(formatMoney(3), '3\u00a0€');
+  assert.equal(formatMoney(2e6), '2,00\u00a0Mio.\u00a0€');
   assert.equal(formatDuration(59), '59 Sek.');
   assert.equal(formatDuration(3 * 3600 + 720), '3 Std. 12 Min.');
 });

@@ -27,6 +27,14 @@
 
   <main>
     <div class="dock">
+      <section class="order" id="order" aria-label="Großauftrag" hidden>
+        <div>
+          <strong id="order-name"></strong>
+          <span id="order-text"></span>
+        </div>
+        <button class="buy" id="order-accept" type="button">Annehmen</button>
+        <div class="order-bar" aria-hidden="true"><i id="order-bar"></i></div>
+      </section>
       <button class="press" id="press" type="button">
         <strong>Werkstück fertigen</strong>
         <span id="click-value">+1 €</span>
@@ -56,6 +64,7 @@
       <ul id="machines"></ul>
     </section>
 
+    <div class="office">
     <section class="company plate" aria-labelledby="company-title">
       <h2 id="company-title">Firma</h2>
       <dl>
@@ -67,7 +76,21 @@
       <button class="buy wide" id="sell" type="button"></button>
       <button class="quiet" id="open-save" type="button">Spielstand verwalten</button>
     </section>
+
+    <section class="achievements plate" aria-labelledby="achievements-title">
+      <h2 id="achievements-title">Erfolge</h2>
+      <p class="hint" id="achievements-summary"></p>
+      <ul id="goals"></ul>
+      <details id="achieved" hidden>
+        <summary id="achieved-title"></summary>
+        <ul id="achieved-list"></ul>
+      </details>
+    </section>
+    </div>
   </main>
+
+  <p class="visually-hidden" id="order-news" role="status"></p>
+  <div class="toast" id="toast" role="status"></div>
 
   <dialog id="offline-dialog" aria-labelledby="offline-title">
     <form method="dialog">

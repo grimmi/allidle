@@ -8,6 +8,7 @@ Ein Idle Game im Browser: von der Werkbank zur Nanofabrik. Reines HTML, CSS und 
 npm start        # http://localhost:8000, braucht Python 3
 npm test         # Tests der Spiellogik, braucht Node 22 oder neuer
 npm run balance  # simuliert einen Spieler und zeigt, wann er was erreicht
+npm run balance -- 2 12 15  # 2 Klicks/s, 12 Stunden, je Stunde 15 Minuten mit Großaufträgen
 ```
 
 `index.html` direkt per Doppelklick zu öffnen funktioniert nicht, weil Browser JavaScript-Module nur über HTTP laden. Es gibt keine Abhängigkeiten zu installieren.
@@ -24,7 +25,7 @@ Die Oberfläche ist zuerst für Handys gebaut, ab 960 px Breite stehen alle Bere
 
 | Datei | Inhalt |
 | --- | --- |
-| `js/data.js` | Maschinen, Verbesserungen und alle Balancing-Werte |
+| `js/data.js` | Maschinen, Verbesserungen, Großaufträge, Erfolge und alle Balancing-Werte |
 | `js/game.js` | Spiellogik ohne Oberfläche |
 | `js/main.js` | Oberfläche, Speichern, Spielablauf |
 | `js/format.js` | Zahlen- und Zeitformat |

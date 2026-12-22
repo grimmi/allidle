@@ -14,7 +14,8 @@ export function formatNumber(n) {
   return `${fixed(floorTo(n / 10 ** (6 + group * 3), 2), 2)} ${UNITS[group]}`;
 }
 
-export const formatMoney = (n) => `${formatNumber(n)} €`;
+// Geschützte Leerzeichen, damit Betrag, Einheit und € nie getrennt umbrechen.
+export const formatMoney = (n) => `${formatNumber(n)} €`.replaceAll(' ', '\u00a0');
 
 export function formatDuration(seconds) {
   const h = Math.floor(seconds / 3600);

@@ -56,3 +56,55 @@ export const UPGRADES = [
     })),
   ),
 ];
+
+// --- Großaufträge ---
+// rush:  goal Werkstücke von Hand in der vorgegebenen Zeit, dann gibt es eine Prämie
+// boost: nach dem Annehmen bringt alles für eine Weile ein Vielfaches
+
+export const ORDER_FROM_REVENUE = 500; // vorher ist die Firma zu klein für Großkunden
+export const ORDER_FIRST_GAP = 45; // Sekunden bis zum ersten Auftrag einer Firma
+export const ORDER_GAP = [180, 360]; // Sekunden zwischen zwei Aufträgen
+export const ORDER_OFFER_SECONDS = 45; // so lange steht ein Angebot
+export const RUSH_SECONDS = 30;
+export const RUSH_GOAL = [20, 40];
+export const RUSH_REWARD_SECONDS = 180; // Prämie: Einnahmen dieser Zeit plus doppelte Handarbeit
+export const BOOST_SECONDS = 60;
+export const BOOST_FACTOR = 3;
+
+export const ORDER_NAMES = {
+  rush: ['Klappräder fürs Stadtfest', 'Ersatzteile für die Bergbahn', 'Notenständer fürs Orchester', 'Schrauben für die Raumstation', 'Laternen für den Weihnachtsmarkt'],
+  boost: ['Exportwoche', 'Messeansturm', 'Hamsterkäufe', 'Lob im Fernsehen'],
+};
+
+// --- Erfolge ---
+// stat ist ein Wert aus stats() in game.js. Erfolge bleiben beim Verkauf erhalten.
+
+export const ACHIEVEMENT_BONUS = 0.01; // +1 % Einnahmen je Erfolg
+
+export const ACHIEVEMENTS = [
+  { id: 'klick100', name: 'Handarbeit', stat: 'clicks', goal: 100 },
+  { id: 'klick1000', name: 'Hornhaut', stat: 'clicks', goal: 1000 },
+  { id: 'klick10000', name: 'Akkordarbeit', stat: 'clicks', goal: 10_000 },
+  { id: 'maschine1', name: 'Erste Anschaffung', stat: 'machines', goal: 1 },
+  { id: 'maschine50', name: 'Volle Halle', stat: 'machines', goal: 50 },
+  { id: 'maschine200', name: 'Anbau nötig', stat: 'machines', goal: 200 },
+  { id: 'maschine500', name: 'Industriegebiet', stat: 'machines', goal: 500 },
+  { id: 'arten5', name: 'Gemischter Betrieb', stat: 'kinds', goal: 5 },
+  { id: 'arten10', name: 'Vollsortiment', stat: 'kinds', goal: 10 },
+  { id: 'serie100', name: 'Serienfertigung', stat: 'largest', goal: 100 },
+  { id: 'serie200', name: 'Monokultur', stat: 'largest', goal: 200 },
+  { id: 'umsatz3', name: 'Erster Tausender', stat: 'revenue', goal: 1e3 },
+  { id: 'umsatz6', name: 'Erste Million', stat: 'revenue', goal: 1e6 },
+  { id: 'umsatz9', name: 'Milliardenkonzern', stat: 'revenue', goal: 1e9 },
+  { id: 'umsatz12', name: 'Eigene Volkswirtschaft', stat: 'revenue', goal: 1e12 },
+  { id: 'umsatz15', name: 'Zu groß zum Scheitern', stat: 'revenue', goal: 1e15 },
+  { id: 'upgrade10', name: 'Tüfteln', stat: 'upgrades', goal: 10 },
+  { id: 'upgrade30', name: 'Durchoptimiert', stat: 'upgrades', goal: 30 },
+  { id: 'verkauf1', name: 'Neuanfang', stat: 'sales', goal: 1 },
+  { id: 'verkauf5', name: 'Gründen in Serie', stat: 'sales', goal: 5 },
+  { id: 'patent10', name: 'Erfindergeist', stat: 'patents', goal: 10 },
+  { id: 'patent100', name: 'Patentamt auf Zuruf', stat: 'patents', goal: 100 },
+  { id: 'auftrag1', name: 'Pünktlich geliefert', stat: 'orders', goal: 1 },
+  { id: 'auftrag10', name: 'Stammlieferant', stat: 'orders', goal: 10 },
+  { id: 'auftrag50', name: 'Hoflieferant', stat: 'orders', goal: 50 },
+];

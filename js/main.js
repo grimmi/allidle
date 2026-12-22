@@ -1,5 +1,8 @@
 // Oberfläche: zeigt den Spielzustand an und reicht Eingaben an game.js weiter.
-import { MACHINES, MAX_OFFLINE_SECONDS, PATENT_BONUS } from './data.js';
+import {
+  ACHIEVEMENT_BONUS, ACHIEVEMENTS, BOOST_FACTOR, BOOST_SECONDS, MACHINES, MAX_OFFLINE_SECONDS,
+  ORDER_NAMES, PATENT_BONUS, RUSH_SECONDS,
+} from './data.js';
 import * as game from './game.js';
 import { formatDuration, formatMoney, formatNumber } from './format.js';
 
@@ -212,6 +215,129 @@ function renderCompany() {
   sell.style.setProperty('--progress', `${Math.floor(progress * 100)}%`);
 }
 
+// --- Großaufträge ---
+
+let shownOrder = null;
+
+function renderOrder(now) {
+  const { order } = state;
+  $('order').hidden = !order;
+  document.body.classList.toggle('has-order', Boolean(order));
+  if (!order) {
+    shownOrder = null;
+    return;
+  }
+  const name = ORDER_NAMES[order.kind][order.name];
+  const secondsLeft = Math.max(0, (order.until - now) / 1000);
+  const left = `noch ${Math.ceil(secondsLeft)}\u00a0s`;
+  const rush = order.kind === 'rush';
+  setText($('order-name'), name);
+  if (order.active) {
+    setText($('order-text'), rush
+      ? `${Math.min(order.done, order.goal)} von ${order.goal} Werkstücken, ${left}`
+      : `${BOOST_FACTOR}× Einnahmen, ${left}`);
+  } else {
+    setText($('order-text'), rush
+      ? `${order.goal} Werkstücke in ${RUSH_SECONDS}\u00a0s für ${formatMoney(order.reward)}`
+      : `${BOOST_FACTOR}× Einnahmen für ${BOOST_SECONDS} s`);
+  }
+  $('order-accept').hidden = order.active;
+  $('order-bar').style.transform = `scaleX(${Math.min(1, secondsLeft / game.orderSeconds(order))})`;
+
+  // Vorlesen lassen, wenn ein neues Angebot da ist, aber nicht jede Sekunde den Countdown.
+  if (shownOrder !== order) {
+    shownOrder = order;
+    if (!order.active) setText($('order-news'), `Neuer Großauftrag: ${name}. ${$('order-text').textContent}`);
+  }
+}
+
+function stepOrder(now) {
+  const event = game.updateOrders(state, now, { visible: !document.hidden });
+  if (event?.type === 'delivered') toast('Auftrag geliefert', `+${formatMoney(event.reward)}`);
+  if (event?.type === 'failed') toast('Zu spät geliefert', 'Der nächste Auftrag kommt bestimmt.');
+}
+
+$('order-accept').addEventListener('click', () => {
+  if (game.acceptOrder(state)) save();
+  render();
+});
+
+// --- Erfolge ---
+
+const GOAL_TEXT = {
+  clicks: (n) => `${formatNumber(n)} Werkstücke von Hand fertigen`,
+  machines: (n) => (n === 1 ? 'Eine Maschine besitzen' : `${formatNumber(n)} Maschinen besitzen`),
+  kinds: (n) => `${n} verschiedene Maschinen besitzen`,
+  largest: (n) => `${n} Maschinen einer Art besitzen`,
+  revenue: (n) => `${formatMoney(n)} Umsatz insgesamt`,
+  upgrades: (n) => `${n} Verbesserungen in einer Firma`,
+  sales: (n) => (n === 1 ? 'Eine Firma verkaufen' : `${n} Firmen verkaufen`),
+  patents: (n) => `${n} Patente besitzen`,
+  orders: (n) => (n === 1 ? 'Einen Großauftrag erfüllen' : `${n} Großaufträge erfüllen`),
+};
+
+let goalRows = [];
+let achievedCount = -1;
+
+function achievementRow(achievement) {
+  const row = el('li', 'goal');
+  row.append(el('strong', '', achievement.name), el('span', '', GOAL_TEXT[achievement.stat](achievement.goal)));
+  return row;
+}
+
+function renderAchievements() {
+  if (achievedCount !== state.achievements.length) {
+    achievedCount = state.achievements.length;
+    const done = (a) => state.achievements.includes(a.id);
+    // Von jeder Reihe nur das nächste Ziel zeigen
+    const next = ACHIEVEMENTS.filter((a, i) =>
+      !done(a) && !ACHIEVEMENTS.slice(0, i).some((b) => b.stat === a.stat && !done(b)));
+    goalRows = next.map((achievement) => {
+      const row = achievementRow(achievement);
+      const bar = el('i');
+      const track = el('div', 'track');
+      track.append(bar);
+      row.append(track);
+      return { achievement, row, bar };
+    });
+    $('goals').replaceChildren(...goalRows.map(({ row }) => row));
+    $('achieved-list').replaceChildren(...ACHIEVEMENTS.filter(done).map(achievementRow));
+    $('achieved').hidden = achievedCount === 0;
+    setText($('achieved-title'), `Erreicht (${achievedCount})`);
+    setText($('achievements-summary'),
+      `${achievedCount} von ${ACHIEVEMENTS.length} erreicht. Jeder bringt dauerhaft +${ACHIEVEMENT_BONUS * 100} % Einnahmen, `
+      + `zusammen +${Math.round(achievedCount * ACHIEVEMENT_BONUS * 100)} %.`);
+  }
+  const current = game.stats(state);
+  for (const { achievement, bar } of goalRows) {
+    bar.style.transform = `scaleX(${Math.min(1, current[achievement.stat] / achievement.goal)})`;
+  }
+}
+
+function stepAchievements() {
+  const fresh = game.unlockAchievements(state);
+  if (fresh.length === 1) toast(`Erfolg: ${fresh[0].name}`, GOAL_TEXT[fresh[0].stat](fresh[0].goal));
+  if (fresh.length > 1) toast(`${fresh.length} Erfolge erreicht`, fresh.map((a) => a.name).join(', '));
+}
+
+// --- Kurze Meldungen, nacheinander ---
+
+const TOAST_MS = 3500;
+const toasts = [];
+let toastTimer = null;
+
+function toast(title, text) {
+  toasts.push([title, text]);
+  if (!toastTimer) nextToast();
+}
+
+function nextToast() {
+  const next = toasts.shift();
+  toastTimer = next ? setTimeout(nextToast, TOAST_MS) : null;
+  $('toast').classList.toggle('visible', Boolean(next));
+  if (next) $('toast').replaceChildren(el('strong', '', next[0]), el('span', '', next[1]));
+}
+
 // --- Fließband ---
 
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -238,13 +364,15 @@ function renderBelt(now) {
 // --- Ablauf ---
 
 function render() {
-  const rate = game.totalRate(state);
+  const rate = game.totalRate(state) * game.boostFactor(state);
   setText($('money'), formatMoney(state.money));
   setText($('rate'), `${formatMoney(rate)}/s`);
   setText($('click-value'), `+${formatMoney(game.clickValue(state))}`);
   renderMachines();
   renderUpgrades();
   renderCompany();
+  renderAchievements();
+  renderOrder(Date.now());
 }
 
 function tick() {
@@ -259,12 +387,15 @@ function tick() {
       `In ${formatDuration(seconds)} hat deine Fabrik ${formatMoney(earned)} eingenommen.${limit}`);
     if (!document.querySelector('dialog[open]')) $('offline-dialog').showModal();
   }
+  stepOrder(now);
+  stepAchievements();
   render();
   renderBelt(now);
 }
 
 function press() {
   game.click(state);
+  stepOrder(Date.now());
   addPart(true);
   render();
 }
