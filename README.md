@@ -13,6 +13,7 @@ Jedes Spiel hat seinen eigenen Spielstand.
 npm start        # http://localhost:8000 und http://localhost:8000/zug/, braucht Python 3
 npm test         # Tests der Spiellogik, braucht Node 22 oder neuer
 npm run balance  # simuliert einen Spieler und zeigt, wann er was erreicht
+npm run balance -- 3 10 60 manufaktur 10  # aktiv, mit Ausrichtung, ab 10 Patenten
 npm run balance:zug  # dasselbe für das Zugspiel
 npm run balance -- 2 12 15  # 2 Klicks/s, 12 Stunden, je Stunde 15 Minuten mit Großaufträgen
 ```
@@ -33,7 +34,7 @@ Die Oberfläche ist zuerst für Handys gebaut, ab 960 px Breite stehen alle Bere
 
 | Datei | Inhalt |
 | --- | --- |
-| `js/data.js` | Maschinen, Verbesserungen, Großaufträge, Erfolge, Patent-Laden und alle Balancing-Werte |
+| `js/data.js` | Maschinen, Verbesserungen, Großaufträge, Erfolge, Patent-Laden, Ausrichtungen und alle Balancing-Werte |
 | `js/game.js` | Spiellogik ohne Oberfläche |
 | `js/main.js` | Oberfläche, Speichern, Spielablauf |
 | `js/format.js` | Zahlen- und Zeitformat |

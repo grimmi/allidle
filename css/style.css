@@ -334,8 +334,18 @@ dialog textarea {
 
 .version { text-align: center; }
 
+/* --- Ausrichtung --- */
+.focus h2 { margin-bottom: .5rem; }
+.focus-item { padding: .75rem 0; border-top: 1px solid var(--plate-line); }
+.focus .hint + ul { margin-top: .75rem; }
+.focus-item strong { font-size: 1.125rem; }
+.focus-item :is(strong, span) { display: block; line-height: 1.35; }
+.focus-item .minus { color: var(--danger); }
+.focus-item .tip { color: var(--ink-soft); }
+.focus-item .buy { width: 100%; margin-top: .5rem; }
+
 /* --- Patent-Laden --- */
-.shop { scroll-margin-top: calc(var(--header) + .75rem); }
+.shop, .focus { scroll-margin-top: calc(var(--header) + .75rem); }
 .shop h2 { margin-bottom: .5rem; }
 .shop .hint { margin-bottom: .75rem; }
 .shop ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }

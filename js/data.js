@@ -1,7 +1,7 @@
 // Alle Spielinhalte und Balancing-Werte. Neue Maschinen oder Upgrades hier eintragen.
 
 // Bei jeder Veröffentlichung hochzählen, wird im Bereich Firma angezeigt.
-export const VERSION = { number: 4, date: '22.12.2026' };
+export const VERSION = { number: 5, date: '22.12.2026' };
 
 export const COST_GROWTH = 1.15; // jede weitere Maschine kostet 15 % mehr
 export const PATENT_BASE = 1e9; // Gesamtumsatz für das erste Patent
@@ -106,6 +106,7 @@ export const ACHIEVEMENTS = [
   { id: 'verkauf5', name: 'Gründen in Serie', stat: 'sales', goal: 5 },
   { id: 'patent10', name: 'Erfindergeist', stat: 'patents', goal: 10 },
   { id: 'patent100', name: 'Patentamt auf Zuruf', stat: 'patents', goal: 100 },
+  { id: 'ausrichtung3', name: 'Viele Wege', stat: 'focuses', goal: 3 },
   { id: 'auftrag1', name: 'Pünktlich geliefert', stat: 'orders', goal: 1 },
   { id: 'auftrag10', name: 'Stammlieferant', stat: 'orders', goal: 10 },
   { id: 'auftrag50', name: 'Hoflieferant', stat: 'orders', goal: 50 },
@@ -127,3 +128,45 @@ export const PATENT_UPGRADES = [
 ];
 
 export const AUTO_BUY_SHARE = 0.1; // die Einkaufsabteilung gibt je Kauf höchstens diesen Anteil des Geldes aus
+
+// --- Ausrichtung: ab der zweiten Firma wählbar, gilt bis zum Verkauf ---
+// click, orderGap, orderReward, upgradeCost: Vielfache der normalen Werte
+// perPiece: Zuschlag je Stück derselben Maschinenart
+// machines: Vielfaches der Einnahmen (rate) und Preise (cost) je Maschine, all gilt für die übrigen
+
+export const FOCUSES = [
+  {
+    id: 'manufaktur',
+    name: 'Manufaktur',
+    plus: 'Handarbeit bringt das Dreifache. Großaufträge kommen doppelt so oft, Eilaufträge zahlen doppelt.',
+    minus: 'Alle Maschinen bringen 25 % weniger.',
+    hint: 'Gut, wenn du viel dabei bist.',
+    click: 3,
+    orderGap: 0.5,
+    orderReward: 2,
+    machines: { all: { rate: 0.75 } },
+  },
+  {
+    id: 'masse',
+    name: 'Massenfertigung',
+    plus: 'Jede Maschine bringt 3 % mehr je Stück derselben Art.',
+    minus: 'Verbesserungen kosten das Vierfache.',
+    hint: 'Gut, wenn du das Spiel nebenher laufen lässt.',
+    perPiece: 0.03,
+    upgradeCost: 4,
+  },
+  {
+    id: 'hightech',
+    name: 'Hightech',
+    plus: 'Chemiewerk, Chip-, Giga- und Nanofabrik kosten 30 % weniger und bringen 20 % mehr.',
+    minus: 'Alle anderen Maschinen bringen nur die Hälfte.',
+    hint: 'Zäher Anfang, starkes Ende. Gut für lange Runden.',
+    machines: {
+      all: { rate: 0.5 },
+      chemiewerk: { rate: 1.2, cost: 0.7 },
+      chipfabrik: { rate: 1.2, cost: 0.7 },
+      gigafabrik: { rate: 1.2, cost: 0.7 },
+      nanofabrik: { rate: 1.2, cost: 0.7 },
+    },
+  },
+];

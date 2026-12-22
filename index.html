@@ -78,6 +78,12 @@
       <p class="hint version" id="version"></p>
     </section>
 
+    <section class="focus plate" id="focus" aria-labelledby="focus-title" hidden>
+      <h2 id="focus-title">Ausrichtung</h2>
+      <p class="hint" id="focus-summary"></p>
+      <ul id="focus-list"></ul>
+    </section>
+
     <section class="shop plate" id="shop" aria-labelledby="shop-title" hidden>
       <h2 id="shop-title">Patent-Laden</h2>
       <p class="hint" id="shop-summary"></p>
@@ -118,6 +124,17 @@
       <div class="actions">
         <button class="quiet" value="cancel">Behalten</button>
         <button class="buy" value="sell">Firma verkaufen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="focus-dialog" aria-labelledby="focus-dialog-title">
+    <form method="dialog">
+      <h2 id="focus-dialog-title"></h2>
+      <p id="focus-dialog-text"></p>
+      <div class="actions">
+        <button class="quiet" value="cancel">Zurück</button>
+        <button class="buy" value="choose">Festlegen</button>
       </div>
     </form>
   </dialog>

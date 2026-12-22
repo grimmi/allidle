@@ -1,6 +1,6 @@
 // Oberfläche: zeigt den Spielzustand an und reicht Eingaben an game.js weiter.
 import {
-  ACHIEVEMENT_BONUS, ACHIEVEMENTS, BOOST_FACTOR, BOOST_SECONDS, MACHINES,
+  ACHIEVEMENT_BONUS, ACHIEVEMENTS, BOOST_FACTOR, BOOST_SECONDS, FOCUSES, MACHINES,
   ORDER_NAMES, PATENT_BONUS, PATENT_UPGRADES, RUSH_SECONDS, VERSION,
 } from './data.js';
 import * as game from './game.js';
@@ -162,7 +162,8 @@ function effectText(u) {
 
 function renderUpgrades() {
   const upgrades = game.availableUpgrades(state);
-  const key = upgrades.map((u) => u.id).join();
+  // Die Ausrichtung ändert die Preise
+  const key = [state.focus, ...upgrades.map((u) => u.id)].join();
   if (key !== upgradeKey) {
     upgradeKey = key;
     upgradeButtons = upgrades.map((upgrade) => {
@@ -170,7 +171,7 @@ function renderUpgrades() {
       button.type = 'button';
       button.append(
         el('strong', '', upgrade.name),
-        el('span', 'price', formatMoney(upgrade.cost)),
+        el('span', 'price', formatMoney(game.upgradeCost(state, upgrade))),
         el('span', 'effect', effectText(upgrade)),
       );
       button.addEventListener('click', () => {
@@ -188,7 +189,7 @@ function renderUpgrades() {
   }
   let affordable = 0;
   for (const { upgrade, button } of upgradeButtons) {
-    setAffordable(button, upgrade.cost);
+    setAffordable(button, game.upgradeCost(state, upgrade));
     if (!button.disabled) affordable += 1;
   }
   setBadge($('upgrades-badge'), affordable, 'bezahlbar');
@@ -214,6 +215,51 @@ function renderCompany() {
   const progress = state.lifetimeEarned / game.nextPatentAt(state);
   sell.style.setProperty('--progress', `${Math.floor(progress * 100)}%`);
 }
+
+// --- Ausrichtung ---
+
+let focusKey = null;
+let focusCandidate = null;
+
+function renderFocus() {
+  const open = game.canChooseFocus(state);
+  $('focus').hidden = !open && !state.focus;
+  const key = `${open}${state.focus}`;
+  if (key === focusKey) return;
+  focusKey = key;
+  setText($('focus-summary'), open
+    ? 'Wähle, worauf sich diese Firma spezialisiert. Das gilt bis zum Verkauf.'
+    : 'Gilt bis zum Verkauf dieser Firma.');
+  $('focus-list').replaceChildren(...FOCUSES.filter((f) => open || f.id === state.focus).map((focus) => {
+    const item = el('li', 'focus-item');
+    const text = el('div');
+    text.append(el('strong', '', focus.name), el('span', 'plus', focus.plus), el('span', 'minus', focus.minus));
+    item.append(text);
+    if (open) {
+      text.append(el('span', 'tip', focus.hint));
+      const button = el('button', 'buy', 'Wählen');
+      button.type = 'button';
+      button.setAttribute('aria-label', `${focus.name} wählen`);
+      button.addEventListener('click', () => {
+        focusCandidate = focus;
+        setText($('focus-dialog-title'), `${focus.name} festlegen?`);
+        setText($('focus-dialog-text'), `${focus.plus} ${focus.minus} Du kannst das erst mit der nächsten Firma ändern.`);
+        $('focus-dialog').returnValue = '';
+        $('focus-dialog').showModal();
+      });
+      item.append(button);
+    }
+    return item;
+  }));
+}
+
+$('focus-dialog').addEventListener('close', () => {
+  if ($('focus-dialog').returnValue !== 'choose') return;
+  game.advance(state);
+  game.chooseFocus(state, focusCandidate.id);
+  save();
+  render();
+});
 
 // --- Patent-Laden ---
 
@@ -337,6 +383,7 @@ const GOAL_TEXT = {
   upgrades: (n) => `${n} Verbesserungen in einer Firma`,
   sales: (n) => (n === 1 ? 'Eine Firma verkaufen' : `${n} Firmen verkaufen`),
   patents: (n) => `${n} Patente besitzen`,
+  focuses: (n) => `Mit ${n} verschiedenen Ausrichtungen verkaufen`,
   orders: (n) => (n === 1 ? 'Einen Großauftrag erfüllen' : `${n} Großaufträge erfüllen`),
 };
 
@@ -439,7 +486,9 @@ function render() {
   renderUpgrades();
   renderCompany();
   const offers = renderShop();
-  if (offers) setBadge($('company-badge'), offers, 'im Patent-Laden bezahlbar');
+  renderFocus();
+  const choices = offers + (game.canChooseFocus(state) ? 1 : 0);
+  if (choices) setBadge($('company-badge'), choices, 'Ausrichtung oder Patent-Laden');
   else setBadge($('company-badge'), game.patentGain(state), 'Patente beim Verkauf');
   renderAchievements();
   renderOrder(Date.now());
@@ -527,9 +576,9 @@ $('sell-dialog').addEventListener('close', () => {
   game.sellCompany(state);
   save();
   render();
-  // Auf dem Handy gleich zeigen, wofür es die Patente gibt; auf dem Desktop ist alles sichtbar.
+  // Auf dem Handy gleich Ausrichtung und Patent-Laden zeigen; auf dem Desktop ist alles sichtbar.
   showView('company');
-  if ($('tabs').offsetParent) $('shop').scrollIntoView();
+  if ($('tabs').offsetParent) $('focus').scrollIntoView();
   else scrollTo(0, 0);
 });
 

@@ -1,7 +1,7 @@
 // Spiellogik ohne Bezug zur Oberfläche.
 import {
   ACHIEVEMENT_BONUS, ACHIEVEMENTS, AUTO_BUY_SHARE, BOOST_FACTOR, BOOST_SECONDS, COST_GROWTH,
-  MACHINES, ORDER_FIRST_GAP, ORDER_FROM_REVENUE, ORDER_GAP, ORDER_NAMES,
+  FOCUSES, MACHINES, ORDER_FIRST_GAP, ORDER_FROM_REVENUE, ORDER_GAP, ORDER_NAMES,
   ORDER_OFFER_SECONDS, PATENT_BASE, PATENT_BONUS, PATENT_UPGRADES, RUSH_GOAL, RUSH_REWARD_SECONDS, RUSH_SECONDS,
   UPGRADES,
 } from './data.js';
@@ -21,6 +21,8 @@ export function newGame(now = Date.now()) {
     patentUpgrades: {}, // id → gekaufte Stufe
     autoBuy: true, // Einkaufsabteilung eingeschaltet
     sales: 0,
+    focus: null, // Ausrichtung dieser Firma, id aus FOCUSES
+    focusesSold: [], // Ausrichtungen, mit denen schon verkauft wurde
     ordersDone: 0,
     achievements: [],
     machines: Object.fromEntries(MACHINES.map((m) => [m.id, 0])),
@@ -35,6 +37,24 @@ function earn(state, amount) {
   state.money += amount;
   state.runEarned += amount;
   state.lifetimeEarned += amount;
+}
+
+// --- Ausrichtung ---
+
+const NO_FOCUS = {};
+const focusOf = (state) => FOCUSES.find((f) => f.id === state.focus) ?? NO_FOCUS;
+const focusMachine = (state, id, key) => {
+  const { machines } = focusOf(state);
+  return (machines?.[id] ?? machines?.all)?.[key] ?? 1;
+};
+
+/** Erst wer schon einmal verkauft hat, wählt eine Ausrichtung, und zwar einmal je Firma. */
+export const canChooseFocus = (state) => state.sales > 0 && state.focus === null;
+
+export function chooseFocus(state, id) {
+  if (!canChooseFocus(state) || !FOCUSES.some((f) => f.id === id)) return false;
+  state.focus = id;
+  return true;
 }
 
 // --- Patent-Laden ---
@@ -90,7 +110,7 @@ export function autoBuy(state) {
   for (;;) {
     const budget = state.money * AUTO_BUY_SHARE;
     const upgrade = level > 1 ? availableUpgrades(state)[0] : null;
-    if (upgrade && upgrade.cost <= budget) {
+    if (upgrade && upgradeCost(state, upgrade) <= budget) {
       buyUpgrade(state, upgrade.id);
     } else {
       const offers = MACHINES
@@ -124,7 +144,8 @@ export function globalFactor(state) {
 
 /** Einnahmen pro Sekunde für ein Stück dieser Maschine. */
 export function unitRate(state, machineId) {
-  let rate = machineById.get(machineId).rate * globalFactor(state);
+  let rate = machineById.get(machineId).rate * globalFactor(state) * focusMachine(state, machineId, 'rate')
+    * (1 + (focusOf(state).perPiece ?? 0) * state.machines[machineId]);
   for (const id of state.upgrades) {
     const u = upgradeById.get(id);
     if (u.machine === machineId) rate *= u.factor;
@@ -151,7 +172,7 @@ export function clickValue(state) {
     base *= u.clickFactor ?? 1;
     share += u.clickShare ?? 0;
   }
-  return (base + share * totalRate(state)) * boostFactor(state);
+  return (base + share * totalRate(state)) * (focusOf(state).click ?? 1) * boostFactor(state);
 }
 
 export function click(state) {
@@ -184,7 +205,7 @@ export function advance(state, now = Date.now()) {
 /** Ungerundeter Preis der nächsten Maschine. */
 function nextCost(state, machineId) {
   return machineById.get(machineId).cost * COST_GROWTH ** state.machines[machineId]
-    * patentValue(state, 'rabatt');
+    * patentValue(state, 'rabatt') * focusMachine(state, machineId, 'cost');
 }
 
 export function machineCost(state, machineId, amount = 1) {
@@ -223,17 +244,22 @@ export function availableUpgrades(state) {
     .sort((a, b) => a.cost - b.cost);
 }
 
+export const upgradeCost = (state, upgrade) => upgrade.cost * (focusOf(state).upgradeCost ?? 1);
+
 export function buyUpgrade(state, upgradeId) {
   const u = upgradeById.get(upgradeId);
-  if (!u || state.upgrades.includes(u.id) || !isUnlocked(state, u) || u.cost > state.money) return false;
-  state.money -= u.cost;
+  if (!u || state.upgrades.includes(u.id) || !isUnlocked(state, u)) return false;
+  const cost = upgradeCost(state, u);
+  if (cost > state.money) return false;
+  state.money -= cost;
   state.upgrades.push(u.id);
   return true;
 }
 
 // --- Großaufträge ---
 
-const orderGap = (state, random) => between(ORDER_GAP, random) * patentValue(state, 'vertrieb');
+const orderGap = (state, random) => between(ORDER_GAP, random) * patentValue(state, 'vertrieb')
+  * (focusOf(state).orderGap ?? 1);
 const between = ([min, max], random) => min + random() * (max - min);
 
 function planOrder(state, now, seconds) {
@@ -277,7 +303,9 @@ export function updateOrders(state, now = Date.now(), { visible = true, random =
     until: now + ORDER_OFFER_SECONDS * 1000,
     goal,
     done: 0,
-    reward: kind === 'rush' ? totalRate(state) * RUSH_REWARD_SECONDS + clickValue(state) * goal * 2 : 0,
+    reward: kind === 'rush'
+      ? (totalRate(state) * RUSH_REWARD_SECONDS + clickValue(state) * goal * 2) * (focusOf(state).orderReward ?? 1)
+      : 0,
   };
   return { type: 'offer' };
 }
@@ -308,6 +336,7 @@ export function stats(state) {
     revenue: state.lifetimeEarned,
     upgrades: state.upgrades.length,
     sales: state.sales,
+    focuses: state.focusesSold.length,
     patents: state.patents,
     orders: state.ordersDone,
   };
@@ -339,6 +368,7 @@ export function sellCompany(state) {
   if (gain < 1) return 0;
   const {
     lifetimeEarned, clicks, patents, patentUpgrades, autoBuy: autoBuyOn, sales, ordersDone, achievements, lastTick,
+    focus, focusesSold,
   } = state;
   Object.assign(state, newGame(lastTick), {
     lifetimeEarned,
@@ -349,6 +379,7 @@ export function sellCompany(state) {
     autoBuy: autoBuyOn,
     patents: patents + gain,
     sales: sales + 1,
+    focusesSold: focus && !focusesSold.includes(focus) ? [...focusesSold, focus] : focusesSold,
   });
   addCapital(state, patentValue(state, 'startkapital'));
   return gain;
@@ -391,6 +422,9 @@ export function deserialize(text, now = Date.now()) {
   state.autoBuy = raw.autoBuy !== false;
   // Ältere Spielstände kennen die Zahl der Verkäufe nicht, Patente gibt es aber nur dadurch.
   if (state.patents > 0) state.sales = Math.max(1, state.sales);
+  const isFocus = (id) => FOCUSES.some((f) => f.id === id);
+  if (state.sales > 0 && isFocus(raw.focus)) state.focus = raw.focus;
+  if (Array.isArray(raw.focusesSold)) state.focusesSold = [...new Set(raw.focusesSold)].filter(isFocus);
   state.order = readOrder(raw.order);
   state.nextOrderAt = number(raw.nextOrderAt);
   if (Number.isFinite(raw.lastTick)) state.lastTick = raw.lastTick;
