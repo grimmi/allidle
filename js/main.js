@@ -1,7 +1,7 @@
 // Oberfläche: zeigt den Spielzustand an und reicht Eingaben an game.js weiter.
 import {
   ACHIEVEMENT_BONUS, ACHIEVEMENTS, BOOST_FACTOR, BOOST_SECONDS, MACHINES,
-  ORDER_NAMES, PATENT_BONUS, PATENT_UPGRADES, RUSH_SECONDS,
+  ORDER_NAMES, PATENT_BONUS, PATENT_UPGRADES, RUSH_SECONDS, VERSION,
 } from './data.js';
 import * as game from './game.js';
 import { formatDuration, formatMoney, formatNumber } from './format.js';
@@ -584,6 +584,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) save();
 });
 
+setText($('version'), `Version ${VERSION.number} · ${VERSION.date}`);
 load();
 setInterval(tick, TICK_MS);
 setInterval(save, SAVE_EVERY_MS);

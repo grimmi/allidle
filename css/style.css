@@ -332,6 +332,8 @@ dialog textarea {
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .noscript { padding: 2rem 1rem; text-align: center; color: #fff; }
 
+.version { text-align: center; }
+
 /* --- Patent-Laden --- */
 .shop { scroll-margin-top: calc(var(--header) + .75rem); }
 .shop h2 { margin-bottom: .5rem; }

@@ -1,5 +1,8 @@
 // Alle Spielinhalte und Balancing-Werte. Neue Maschinen oder Upgrades hier eintragen.
 
+// Bei jeder Veröffentlichung hochzählen, wird im Bereich Firma angezeigt.
+export const VERSION = { number: 4, date: '22.12.2026' };
+
 export const COST_GROWTH = 1.15; // jede weitere Maschine kostet 15 % mehr
 export const PATENT_BASE = 1e9; // Gesamtumsatz für das erste Patent
 export const PATENT_BONUS = 0.05; // +5 % Einnahmen je Patent

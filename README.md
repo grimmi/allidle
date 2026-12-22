@@ -17,6 +17,8 @@ npm run balance -- 2 12 15  # 2 Klicks/s, 12 Stunden, je Stunde 15 Minuten mit G
 
 Einmalig auf GitHub: **Settings → Pages → Build and deployment**, dort „Deploy from a branch“ und den Branch `main` mit Ordner `/ (root)` wählen. Danach ist jeder Push auf `main` nach ein bis zwei Minuten unter <https://grimmi.github.io/allidle/> online.
 
+Vor jeder Veröffentlichung `VERSION` in `js/data.js` hochzählen. Das Spiel zeigt sie im Bereich „Firma“ an, so ist erkennbar, ob ein Gerät schon den neuen Stand hat.
+
 ## Auf dem Handy
 
 Die Oberfläche ist zuerst für Handys gebaut, ab 960 px Breite stehen alle Bereiche nebeneinander. Über „Zum Startbildschirm hinzufügen“ im Browser startet das Spiel im Vollbild wie eine App. Auf dem iPhone hat diese App einen eigenen Spielstand, getrennt von Safari: am besten gleich zu Beginn hinzufügen oder den Stand per Export übertragen.
