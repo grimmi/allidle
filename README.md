@@ -38,7 +38,7 @@ Die Oberfläche ist zuerst für Handys gebaut, ab 960 px Breite stehen alle Bere
 | `js/main.js` | Oberfläche, Speichern, Spielablauf |
 | `js/format.js` | Zahlen- und Zeitformat |
 
-Das Zugspiel ist unter `zug/js/` genauso aufgeteilt, dazu kommt `scene.js` für die gezeichnete Fahrt. Zahlenformat und Schrift teilen sich beide.
+Das Zugspiel ist unter `zug/js/` genauso aufgeteilt, dazu kommt `scene.js` mit der Pixelgrafik. Zahlenformat und Schrift teilen sich beide.
 
 Der Spielstand liegt im `localStorage` des Browsers und lässt sich im Spiel als Text exportieren und importieren. Die IDs in `data.js` stehen in Spielständen, also nachträglich nicht umbenennen.
 

@@ -8,12 +8,14 @@ const close = (a, b) => assert.ok(Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs
 
 test('Der erste Zug fährt und verdient ohne Zutun', () => {
   const s = g.newGame(0);
-  assert.equal(g.tripSeconds(s), 8); // 7 km mit 35 km/h plus Halt
-  assert.equal(g.advance(s, 7999).trips, 0);
-  const { trips, earned } = g.advance(s, 8000);
+  assert.equal(g.tripSeconds(s), 9); // 7 km mit 35 km/h plus Halt
+  assert.equal(g.advance(s, 8999).trips, 0);
+  const { trips, earned } = g.advance(s, 9000);
   assert.equal(trips, 1);
   assert.ok(earned > 0);
   assert.equal(s.money, earned);
+  const { aboard, passengers } = g.tripResult(s);
+  assert.deepEqual(aboard, { zweite: passengers });
   assert.ok(s.passengers > 0 && s.happy > 0 && s.happy < s.passengers);
 });
 

@@ -4,7 +4,7 @@
 export const VERSION = { number: 1, date: '22.12.2026' };
 
 export const MINUTES_PER_SECOND = 2; // Spielminuten je echter Sekunde
-export const STOP_SECONDS = 2; // Halt am Bahnhof
+export const STOP_SECONDS = 3; // Halt am Bahnhof
 export const MAX_OFFLINE_SECONDS = 12 * 3600;
 
 // Volle Kraft: Antippen baut Druck auf (0 bis 1), der von selbst nachlässt.

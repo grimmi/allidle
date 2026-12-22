@@ -74,18 +74,20 @@ export function tripResult(state, route = state.route) {
   const mood = satisfaction(state, route).total;
   // Zufriedenheit lockt mehr Leute an und lässt sie bis zu 50 % mehr zahlen.
   const wanting = demand * (1 + upgradeSum(state, 'demand')) * (0.25 + 0.75 * mood);
+  const aboard = {}; // Fahrgäste je Wagenklasse
   let passengers = 0;
   let income = 0;
   for (const c of COACHES) {
     if (!c.seats || km < (c.minKm ?? 0)) continue;
     // Teure Klassen buchen fast nur zufriedene Leute.
     const interested = wanting * c.share * (c.fare > 1 ? mood : 1);
-    const aboard = Math.min(state.coupled[c.id] * c.seats, Math.floor(interested));
-    passengers += aboard;
-    income += aboard * fare * c.fare;
+    const seated = Math.min(state.coupled[c.id] * c.seats, Math.floor(interested));
+    if (seated) aboard[c.id] = seated;
+    passengers += seated;
+    income += seated * fare * c.fare;
   }
   income *= (1 + 0.5 * mood) * (1 + usefulDiners(state) * coachById.get('speise').sales);
-  return { passengers, happy: passengers * mood, income, wanting: Math.floor(wanting) };
+  return { passengers, aboard, happy: passengers * mood, income, wanting: Math.floor(wanting) };
 }
 
 export function tripSeconds(state, route = state.route) {

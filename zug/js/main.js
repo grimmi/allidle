@@ -326,7 +326,14 @@ function drawScene() {
   // Zwischen zwei Abrechnungen weiterrechnen, damit die Fahrt flüssig aussieht
   const since = Math.min(0.5, Math.max(0, (Date.now() - state.lastTick) / 1000));
   const seconds = Math.min(duration, state.progress * duration + since * (1 + PRESSURE_BOOST * state.pressure));
-  scene.draw({ state, seconds, duration, ...currentRide() });
+  scene.draw({
+    state,
+    seconds,
+    duration,
+    aboard: game.tripResult(state).aboard,
+    mood: game.satisfaction(state).total,
+    ...currentRide(),
+  });
 }
 
 // --- Ablauf ---

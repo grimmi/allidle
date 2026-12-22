@@ -81,14 +81,10 @@ main { max-width: 40rem; margin: 0 auto; padding-bottom: calc(10rem + env(safe-a
 
 /* --- Fahrt --- */
 .ride { background: var(--plate); }
-#scene { display: block; width: 100%; height: 7.5rem; background: #cfe3ef; }
+/* Höhe durch 2 bzw. 3 teilbar: ein gezeichnetes Pixel wird 2 oder 3 Bildschirmpixel groß */
+#scene { display: block; width: 100%; height: 144px; background: #a8d8f0; image-rendering: pixelated; }
 .caption { display: flex; justify-content: space-between; gap: .75rem; padding: .375rem var(--side); font-weight: 700; }
 .caption span + span { color: var(--ink-soft); font-weight: 500; white-space: nowrap; }
-.puff { fill: #fff; opacity: 0; }
-.moving .puff { animation: puff 1.5s linear infinite; }
-.puff:nth-of-type(2) { animation-delay: .5s !important; }
-.puff:nth-of-type(3) { animation-delay: 1s !important; }
-@keyframes puff { from { transform: translate(0, 0); opacity: .9; } to { transform: translate(-34px, -16px); opacity: 0; } }
 
 /* --- Bedienfeld unten --- */
 .dock {
@@ -153,7 +149,7 @@ main { max-width: 40rem; margin: 0 auto; padding-bottom: calc(10rem + env(safe-a
 /* Handy im Querformat */
 @media (max-width: 59.99rem) and (max-height: 30rem) {
   main { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
-  #scene { height: 5.5rem; }
+  #scene { height: 120px; }
   .dock { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: .75rem; padding-block: .375rem env(safe-area-inset-bottom); }
   .push { min-height: 3.25rem; }
   .tabs { width: 100%; margin: 0; }
@@ -251,7 +247,7 @@ dialog textarea { width: 100%; margin: .25rem 0 .5rem; padding: .5rem; border: 1
     padding: 1rem;
   }
   .ride { grid-area: ride; border-radius: var(--radius); overflow: hidden; }
-  #scene { height: 9rem; }
+  #scene { height: 216px; }
   .caption { padding-inline: 1rem; }
   .dock { grid-area: push; position: static; padding: 0; background: none; }
   .dock :focus-visible { outline-color: #e08a00; }
@@ -262,8 +258,4 @@ dialog textarea { width: 100%; margin: .25rem 0 .5rem; padding: .5rem; border: 1
   [data-panel='comfort'] { grid-area: comfort; }
   [data-panel='routes'] { grid-area: routes; }
   [data-panel='more'] { grid-area: more; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .moving .puff { animation: none; }
 }
