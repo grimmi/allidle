@@ -3,7 +3,6 @@
 export const COST_GROWTH = 1.15; // jede weitere Maschine kostet 15 % mehr
 export const PATENT_BASE = 1e9; // Gesamtumsatz für das erste Patent
 export const PATENT_BONUS = 0.05; // +5 % Einnahmen je Patent
-export const MAX_OFFLINE_SECONDS = 12 * 3600;
 
 // cost: Preis der ersten Maschine, rate: Einnahmen pro Sekunde und Stück
 export const MACHINES = [
@@ -108,3 +107,20 @@ export const ACHIEVEMENTS = [
   { id: 'auftrag10', name: 'Stammlieferant', stat: 'orders', goal: 10 },
   { id: 'auftrag50', name: 'Hoflieferant', stat: 'orders', goal: 50 },
 ];
+
+// --- Patent-Laden: dauerhafte Verbesserungen ---
+// costs[n]: Patente für Stufe n+1, values[n]: Wirkung auf Stufe n (0 = nicht gekauft).
+// Ausgegebene Patente zählen weiter für PATENT_BONUS.
+// Ohne costs ist die Stufenzahl offen: Preis = cost * growth ^ Stufe, Wirkung = factor ^ Stufe.
+
+export const PATENT_UPGRADES = [
+  { id: 'startkapital', name: 'Startkapital', costs: [1, 5, 25, 120], values: [0, 5e3, 500e3, 50e6, 5e9] },
+  { id: 'nachtschicht', name: 'Nachtwache', costs: [2, 10, 30], values: [12, 24, 48, 96] }, // Stunden offline
+  { id: 'handwerk', name: 'Goldene Hände', costs: [2, 8, 30], values: [0, 0.02, 0.05, 0.1] }, // wie clickShare
+  { id: 'vertrieb', name: 'Vertriebsbüro', costs: [3, 12, 40], values: [1, 0.8, 0.65, 0.5] }, // Wartezeit auf Aufträge
+  { id: 'rabatt', name: 'Mengenrabatt', costs: [4, 10, 25, 60, 150], values: [1, 0.95, 0.9, 0.85, 0.8, 0.75] },
+  { id: 'einkauf', name: 'Einkaufsabteilung', costs: [15, 50], values: [0, 1, 2] }, // 1 Maschinen, 2 auch Verbesserungen
+  { id: 'forschung', name: 'Forschung', cost: 10, growth: 2, factor: 1.25 },
+];
+
+export const AUTO_BUY_SHARE = 0.1; // die Einkaufsabteilung gibt je Kauf höchstens diesen Anteil des Geldes aus

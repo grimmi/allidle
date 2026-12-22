@@ -1,7 +1,7 @@
 // Oberfläche: zeigt den Spielzustand an und reicht Eingaben an game.js weiter.
 import {
-  ACHIEVEMENT_BONUS, ACHIEVEMENTS, BOOST_FACTOR, BOOST_SECONDS, MACHINES, MAX_OFFLINE_SECONDS,
-  ORDER_NAMES, PATENT_BONUS, RUSH_SECONDS,
+  ACHIEVEMENT_BONUS, ACHIEVEMENTS, BOOST_FACTOR, BOOST_SECONDS, MACHINES,
+  ORDER_NAMES, PATENT_BONUS, PATENT_UPGRADES, RUSH_SECONDS,
 } from './data.js';
 import * as game from './game.js';
 import { formatDuration, formatMoney, formatNumber } from './format.js';
@@ -31,10 +31,10 @@ function el(tag, className, text) {
   return node;
 }
 
-function setAffordable(button, cost) {
-  const affordable = state.money >= cost;
+function setAffordable(button, cost, have = state.money) {
+  const affordable = have >= cost;
   button.disabled = !affordable;
-  button.style.setProperty('--progress', affordable ? '100%' : `${Math.floor((state.money / cost) * 100)}%`);
+  button.style.setProperty('--progress', affordable ? '100%' : `${Math.floor((have / cost) * 100)}%`);
 }
 
 function setBadge(badge, count, meaning) {
@@ -205,14 +205,78 @@ function renderCompany() {
   setText($('lifetime-earned'), formatMoney(state.lifetimeEarned));
   setText($('patents'), state.patents ? `${formatNumber(state.patents)} (${bonus(state.patents)})` : '0');
   setText($('patent-hint'),
-    `Beim Verkauf der Firma beginnst du neu, behältst aber Patente. Jedes bringt dauerhaft ${bonus(1)} Einnahmen. `
+    `Beim Verkauf der Firma beginnst du neu, bekommst aber Patente. Jedes bringt dauerhaft ${bonus(1)} Einnahmen `
+    + `und lässt sich zusätzlich im Patent-Laden ausgeben. `
     + `Nächstes Patent bei ${formatMoney(game.nextPatentAt(state))} Umsatz insgesamt.`);
-  setBadge($('company-badge'), gain, 'Patente beim Verkauf');
   const sell = $('sell');
   setText(sell, gain ? `Verkaufen für ${plural(gain)}` : 'Noch kein Käufer');
   sell.disabled = !gain;
   const progress = state.lifetimeEarned / game.nextPatentAt(state);
   sell.style.setProperty('--progress', `${Math.floor(progress * 100)}%`);
+}
+
+// --- Patent-Laden ---
+
+const percent = (share) => `${Math.round(share * 100)} %`;
+
+// Beschreibt die Wirkung auf einer Stufe, value kommt aus game.patentValue()
+const SHOP_TEXT = {
+  startkapital: (v) => `Jede Firma startet mit ${formatMoney(v)}, auch die jetzige`,
+  nachtschicht: (v) => `Die Fabrik läuft ohne dich bis zu ${v} Stunden`,
+  handwerk: (v) => `Handarbeit bringt zusätzlich ${percent(v)} der Einnahmen pro Sekunde`,
+  vertrieb: (v) => `Großaufträge kommen nach ${percent(v)} der üblichen Wartezeit`,
+  rabatt: (v) => `Maschinen kosten ${percent(1 - v)} weniger`,
+  einkauf: (v) => (v > 1 ? 'Kauft auch Verbesserungen selbst' : 'Kauft Maschinen selbst, solange das Spiel offen ist'),
+  forschung: (v) => `Alle Einnahmen × ${formatNumber(v)}`,
+};
+
+const shopRows = PATENT_UPGRADES.map((upgrade) => {
+  const item = el('li');
+  const button = el('button', 'buy upgrade');
+  button.type = 'button';
+  const name = el('strong');
+  const price = el('span', 'price');
+  const effect = el('span', 'effect');
+  button.append(name, price, effect);
+  button.addEventListener('click', () => {
+    game.advance(state);
+    if (!game.buyPatentUpgrade(state, upgrade.id)) return;
+    save();
+    render();
+  });
+  item.append(button);
+  $('shop-list').append(item);
+  return { upgrade, button, name, price, effect };
+});
+
+$('auto-buy').addEventListener('change', (event) => {
+  state.autoBuy = event.target.checked;
+  save();
+});
+
+/** Zeigt den Laden an und gibt zurück, wie viele Angebote gerade bezahlbar sind. */
+function renderShop() {
+  $('shop').hidden = state.patents === 0;
+  if (state.patents === 0) return 0;
+  const free = game.freePatents(state);
+  let affordable = 0;
+  setText($('shop-summary'), `${plural(free)} zum Ausgeben. Der Bonus auf deine Einnahmen bleibt dabei erhalten.`);
+  $('auto-buy-row').hidden = !game.patentLevel(state, 'einkauf');
+  $('auto-buy').checked = state.autoBuy;
+  for (const { upgrade, button, name, price, effect } of shopRows) {
+    const level = game.patentLevel(state, upgrade.id);
+    const cost = game.patentUpgradeCost(state, upgrade.id);
+    const complete = cost === null;
+    setText(name, level ? `${upgrade.name} ${level}` : upgrade.name);
+    setText(price, complete ? 'Ausgebaut' : plural(cost));
+    // Vor dem Kauf zeigen, was man bekommt; ausgebaut, was man hat.
+    setText(effect, SHOP_TEXT[upgrade.id](game.patentValue(state, upgrade.id, complete ? level : level + 1)));
+    button.classList.toggle('complete', complete);
+    if (complete) button.disabled = true;
+    else setAffordable(button, cost, free);
+    if (!button.disabled) affordable += 1;
+  }
+  return affordable;
 }
 
 // --- Großaufträge ---
@@ -317,7 +381,10 @@ function renderAchievements() {
 function stepAchievements() {
   const fresh = game.unlockAchievements(state);
   if (fresh.length === 1) toast(`Erfolg: ${fresh[0].name}`, GOAL_TEXT[fresh[0].stat](fresh[0].goal));
-  if (fresh.length > 1) toast(`${fresh.length} Erfolge erreicht`, fresh.map((a) => a.name).join(', '));
+  if (fresh.length > 1) {
+    toast(`${fresh.length} Erfolge erreicht`,
+      fresh.length > 3 ? 'Du findest sie im Bereich Firma.' : fresh.map((a) => a.name).join(', '));
+  }
 }
 
 // --- Kurze Meldungen, nacheinander ---
@@ -371,6 +438,9 @@ function render() {
   renderMachines();
   renderUpgrades();
   renderCompany();
+  const offers = renderShop();
+  if (offers) setBadge($('company-badge'), offers, 'im Patent-Laden bezahlbar');
+  else setBadge($('company-badge'), game.patentGain(state), 'Patente beim Verkauf');
   renderAchievements();
   renderOrder(Date.now());
 }
@@ -380,13 +450,14 @@ function tick() {
   const now = Date.now();
   const { elapsed, seconds, earned } = game.advance(state, now);
   if (elapsed >= REPORT_AFTER_SECONDS && earned > 0) {
-    const limit = elapsed > MAX_OFFLINE_SECONDS
-      ? ` Ohne dich läuft sie höchstens ${formatDuration(MAX_OFFLINE_SECONDS)} am Stück.`
+    const limit = elapsed > seconds
+      ? ` Ohne dich läuft sie höchstens ${formatDuration(seconds)} am Stück.`
       : '';
     setText($('offline-text'),
       `In ${formatDuration(seconds)} hat deine Fabrik ${formatMoney(earned)} eingenommen.${limit}`);
     if (!document.querySelector('dialog[open]')) $('offline-dialog').showModal();
   }
+  game.autoBuy(state);
   stepOrder(now);
   stepAchievements();
   render();
@@ -447,7 +518,7 @@ $('sell').addEventListener('click', () => {
   const gain = game.patentGain(state);
   setText($('sell-text'),
     `Geld, Maschinen und Verbesserungen gehen an den Käufer. Du bekommst ${plural(gain)} `
-    + `und startest die nächste Firma mit ${bonus(state.patents + gain)} Einnahmen.`);
+    + `zum Ausgeben im Patent-Laden und startest die nächste Firma mit ${bonus(state.patents + gain)} Einnahmen.`);
   $('sell-dialog').returnValue = '';
   $('sell-dialog').showModal();
 });
@@ -456,8 +527,10 @@ $('sell-dialog').addEventListener('close', () => {
   game.sellCompany(state);
   save();
   render();
-  showView('machines');
-  scrollTo(0, 0);
+  // Auf dem Handy gleich zeigen, wofür es die Patente gibt; auf dem Desktop ist alles sichtbar.
+  showView('company');
+  if ($('tabs').offsetParent) $('shop').scrollIntoView();
+  else scrollTo(0, 0);
 });
 
 $('open-save').addEventListener('click', () => {

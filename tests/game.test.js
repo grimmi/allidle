@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MACHINES, MAX_OFFLINE_SECONDS, UPGRADES } from '../js/data.js';
+import { MACHINES, UPGRADES } from '../js/data.js';
 import * as g from '../js/game.js';
 import { formatDuration, formatMoney, formatNumber } from '../js/format.js';
 
@@ -48,7 +48,7 @@ test('Offline-Zeit ist begrenzt, zurückgestellte Uhr schadet nicht', () => {
   const s = g.newGame(0);
   s.machines.drehbank = 2;
   g.advance(s, 1000 * 3600 * 1000);
-  assert.equal(s.money, 3 * MAX_OFFLINE_SECONDS);
+  assert.equal(s.money, 3 * 12 * 3600);
   const before = s.money;
   g.advance(s, 0);
   assert.equal(s.money, before);

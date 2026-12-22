@@ -25,7 +25,7 @@ Die Oberfläche ist zuerst für Handys gebaut, ab 960 px Breite stehen alle Bere
 
 | Datei | Inhalt |
 | --- | --- |
-| `js/data.js` | Maschinen, Verbesserungen, Großaufträge, Erfolge und alle Balancing-Werte |
+| `js/data.js` | Maschinen, Verbesserungen, Großaufträge, Erfolge, Patent-Laden und alle Balancing-Werte |
 | `js/game.js` | Spiellogik ohne Oberfläche |
 | `js/main.js` | Oberfläche, Speichern, Spielablauf |
 | `js/format.js` | Zahlen- und Zeitformat |

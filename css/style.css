@@ -332,8 +332,17 @@ dialog textarea {
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .noscript { padding: 2rem 1rem; text-align: center; color: #fff; }
 
+/* --- Patent-Laden --- */
+.shop { scroll-margin-top: calc(var(--header) + .75rem); }
+.shop h2 { margin-bottom: .5rem; }
+.shop .hint { margin-bottom: .75rem; }
+.shop ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.upgrade.complete { background: none; box-shadow: inset 0 0 0 1px var(--plate-line); }
+.switch { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; margin-bottom: .5rem; font-weight: 700; }
+.switch input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--ink); }
+
 /* --- Erfolge --- */
-.office { display: grid; gap: .75rem; }
+.office { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .goal { padding: .625rem 0; border-top: 1px solid var(--plate-line); }
 .goal strong, .goal span { display: block; line-height: 1.3; }
 .goal span { color: var(--ink-soft); }

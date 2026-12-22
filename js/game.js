@@ -1,13 +1,14 @@
 // Spiellogik ohne Bezug zur Oberfläche.
 import {
-  ACHIEVEMENT_BONUS, ACHIEVEMENTS, BOOST_FACTOR, BOOST_SECONDS, COST_GROWTH, MACHINES,
-  MAX_OFFLINE_SECONDS, ORDER_FIRST_GAP, ORDER_FROM_REVENUE, ORDER_GAP, ORDER_NAMES,
-  ORDER_OFFER_SECONDS, PATENT_BASE, PATENT_BONUS, RUSH_GOAL, RUSH_REWARD_SECONDS, RUSH_SECONDS,
+  ACHIEVEMENT_BONUS, ACHIEVEMENTS, AUTO_BUY_SHARE, BOOST_FACTOR, BOOST_SECONDS, COST_GROWTH,
+  MACHINES, ORDER_FIRST_GAP, ORDER_FROM_REVENUE, ORDER_GAP, ORDER_NAMES,
+  ORDER_OFFER_SECONDS, PATENT_BASE, PATENT_BONUS, PATENT_UPGRADES, RUSH_GOAL, RUSH_REWARD_SECONDS, RUSH_SECONDS,
   UPGRADES,
 } from './data.js';
 
 const machineById = new Map(MACHINES.map((m) => [m.id, m]));
 const upgradeById = new Map(UPGRADES.map((u) => [u.id, u]));
+const patentUpgradeById = new Map(PATENT_UPGRADES.map((u) => [u.id, u]));
 
 export function newGame(now = Date.now()) {
   return {
@@ -16,7 +17,9 @@ export function newGame(now = Date.now()) {
     runEarned: 0, // Umsatz der aktuellen Firma
     lifetimeEarned: 0, // Umsatz über alle Firmen hinweg
     clicks: 0,
-    patents: 0,
+    patents: 0, // alle je verdienten, auch die ausgegebenen
+    patentUpgrades: {}, // id → gekaufte Stufe
+    autoBuy: true, // Einkaufsabteilung eingeschaltet
     sales: 0,
     ordersDone: 0,
     achievements: [],
@@ -34,11 +37,80 @@ function earn(state, amount) {
   state.lifetimeEarned += amount;
 }
 
+// --- Patent-Laden ---
+
+export const patentLevel = (state, id) => state.patentUpgrades[id] ?? 0;
+
+/** Wirkung einer dauerhaften Verbesserung auf ihrer aktuellen oder einer anderen Stufe. */
+export function patentValue(state, id, level = patentLevel(state, id)) {
+  const u = patentUpgradeById.get(id);
+  return u.values ? u.values[level] : u.factor ** level;
+}
+
+/** Preis der Stufe nach level, null wenn es keine mehr gibt. */
+function patentPrice(upgrade, level) {
+  return upgrade.costs ? upgrade.costs[level] ?? null : Math.ceil(upgrade.cost * upgrade.growth ** level);
+}
+
+export const patentUpgradeCost = (state, id) =>
+  patentPrice(patentUpgradeById.get(id), patentLevel(state, id));
+
+export function freePatents(state) {
+  let spent = 0;
+  for (const u of PATENT_UPGRADES) {
+    for (let level = 0; level < patentLevel(state, u.id); level += 1) spent += patentPrice(u, level);
+  }
+  return state.patents - spent;
+}
+
+export function buyPatentUpgrade(state, id) {
+  if (!patentUpgradeById.has(id)) return false;
+  const cost = patentUpgradeCost(state, id);
+  if (cost === null || cost > freePatents(state)) return false;
+  const before = patentValue(state, id);
+  state.patentUpgrades[id] = patentLevel(state, id) + 1;
+  // Startkapital hilft sofort und nicht erst nach dem nächsten Verkauf.
+  if (id === 'startkapital') addCapital(state, patentValue(state, id) - before);
+  return true;
+}
+
+/** Kapital schaltet frei wie Umsatz, zählt aber nicht für Patente. */
+function addCapital(state, amount) {
+  state.money += amount;
+  state.runEarned += amount;
+}
+
+export const maxOfflineSeconds = (state) => patentValue(state, 'nachtschicht') * 3600;
+
+/** Die Einkaufsabteilung kauft alles, was höchstens AUTO_BUY_SHARE des Geldes kostet. */
+export function autoBuy(state) {
+  const level = patentValue(state, 'einkauf');
+  if (!level || !state.autoBuy) return 0;
+  let bought = 0;
+  for (;;) {
+    const budget = state.money * AUTO_BUY_SHARE;
+    const upgrade = level > 1 ? availableUpgrades(state)[0] : null;
+    if (upgrade && upgrade.cost <= budget) {
+      buyUpgrade(state, upgrade.id);
+    } else {
+      const offers = MACHINES
+        .map((m) => ({ id: m.id, cost: machineCost(state, m.id) }))
+        .filter((offer) => offer.cost <= budget)
+        .sort((a, b) => a.cost / unitRate(state, a.id) - b.cost / unitRate(state, b.id));
+      if (!offers.length) return bought;
+      buyMachine(state, offers[0].id);
+    }
+    bought += 1;
+  }
+}
+
 // --- Einnahmen ---
 
 /** Boni, die einen Verkauf überstehen. */
 function permanentFactor(state) {
-  return (1 + state.patents * PATENT_BONUS) * (1 + state.achievements.length * ACHIEVEMENT_BONUS);
+  return (1 + state.patents * PATENT_BONUS)
+    * (1 + state.achievements.length * ACHIEVEMENT_BONUS)
+    * patentValue(state, 'forschung');
 }
 
 export function globalFactor(state) {
@@ -73,7 +145,7 @@ export function boostFactor(state) {
 
 export function clickValue(state) {
   let base = permanentFactor(state);
-  let share = 0;
+  let share = patentValue(state, 'handwerk');
   for (const id of state.upgrades) {
     const u = upgradeById.get(id);
     base *= u.clickFactor ?? 1;
@@ -96,7 +168,7 @@ export function click(state) {
  */
 export function advance(state, now = Date.now()) {
   const elapsed = Math.max(0, (now - state.lastTick) / 1000);
-  const seconds = Math.min(elapsed, MAX_OFFLINE_SECONDS);
+  const seconds = Math.min(elapsed, maxOfflineSeconds(state));
   // Ein Schub zählt nur bis zu seinem Ende, auch wenn die Abrechnung viel später kommt.
   const boosted = boostFactor(state) > 1
     ? Math.min(seconds, Math.max(0, (state.order.until - state.lastTick) / 1000))
@@ -109,14 +181,19 @@ export function advance(state, now = Date.now()) {
 
 // --- Maschinen ---
 
+/** Ungerundeter Preis der nächsten Maschine. */
+function nextCost(state, machineId) {
+  return machineById.get(machineId).cost * COST_GROWTH ** state.machines[machineId]
+    * patentValue(state, 'rabatt');
+}
+
 export function machineCost(state, machineId, amount = 1) {
-  const owned = state.machines[machineId];
-  const first = machineById.get(machineId).cost * COST_GROWTH ** owned;
+  const first = nextCost(state, machineId);
   return Math.ceil((first * (COST_GROWTH ** amount - 1)) / (COST_GROWTH - 1) - 1e-6);
 }
 
 export function maxAffordable(state, machineId) {
-  const first = machineById.get(machineId).cost * COST_GROWTH ** state.machines[machineId];
+  const first = nextCost(state, machineId);
   let n = Math.floor(Math.log((state.money * (COST_GROWTH - 1)) / first + 1) / Math.log(COST_GROWTH));
   // Rundungsfehler an der Grenze ausgleichen
   while (n > 0 && machineCost(state, machineId, n) > state.money) n -= 1;
@@ -156,6 +233,7 @@ export function buyUpgrade(state, upgradeId) {
 
 // --- Großaufträge ---
 
+const orderGap = (state, random) => between(ORDER_GAP, random) * patentValue(state, 'vertrieb');
 const between = ([min, max], random) => min + random() * (max - min);
 
 function planOrder(state, now, seconds) {
@@ -176,7 +254,7 @@ export function updateOrders(state, now = Date.now(), { visible = true, random =
     const { kind, active, reward } = order;
     const delivered = active && kind === 'rush' && order.done >= order.goal;
     if (!delivered && now < order.until) return null;
-    planOrder(state, now, between(ORDER_GAP, random));
+    planOrder(state, now, orderGap(state, random));
     if (!active) return { type: 'expired' };
     if (kind === 'rush' && !delivered) return { type: 'failed' };
     state.ordersDone += 1;
@@ -259,10 +337,20 @@ export function nextPatentAt(state) {
 export function sellCompany(state) {
   const gain = patentGain(state);
   if (gain < 1) return 0;
-  const { lifetimeEarned, clicks, patents, sales, ordersDone, achievements, lastTick } = state;
+  const {
+    lifetimeEarned, clicks, patents, patentUpgrades, autoBuy: autoBuyOn, sales, ordersDone, achievements, lastTick,
+  } = state;
   Object.assign(state, newGame(lastTick), {
-    lifetimeEarned, clicks, ordersDone, achievements, patents: patents + gain, sales: sales + 1,
+    lifetimeEarned,
+    clicks,
+    ordersDone,
+    achievements,
+    patentUpgrades,
+    autoBuy: autoBuyOn,
+    patents: patents + gain,
+    sales: sales + 1,
   });
+  addCapital(state, patentValue(state, 'startkapital'));
   return gain;
 }
 
@@ -295,6 +383,12 @@ export function deserialize(text, now = Date.now()) {
   if (Array.isArray(raw.achievements)) {
     state.achievements = ACHIEVEMENTS.map((a) => a.id).filter((id) => raw.achievements.includes(id));
   }
+  for (const u of PATENT_UPGRADES) {
+    const level = Math.min(Math.floor(number(raw.patentUpgrades?.[u.id])), u.costs?.length ?? 100);
+    if (level) state.patentUpgrades[u.id] = level;
+  }
+  if (freePatents(state) < 0) state.patentUpgrades = {}; // mehr ausgegeben als verdient: ungültig
+  state.autoBuy = raw.autoBuy !== false;
   // Ältere Spielstände kennen die Zahl der Verkäufe nicht, Patente gibt es aber nur dadurch.
   if (state.patents > 0) state.sales = Math.max(1, state.sales);
   state.order = readOrder(raw.order);

@@ -1,6 +1,6 @@
 // Simuliert einen einfachen Spieler und zeigt, wann er was erreicht.
 // Aufruf: npm run balance [Klicks pro Sekunde] [Stunden] [Minuten mit Großaufträgen je Stunde]
-import { MACHINES } from '../js/data.js';
+import { MACHINES, PATENT_UPGRADES } from '../js/data.js';
 import * as g from '../js/game.js';
 import { formatDuration, formatMoney } from '../js/format.js';
 
@@ -58,9 +58,17 @@ for (let t = 1; t <= hours * 3600; t++) {
   const gain = g.patentGain(s);
   if (gain >= Math.max(10, s.patents)) {
     g.sellCompany(s);
+    // Kauft im Patent-Laden immer das Günstigste
+    for (;;) {
+      const next = PATENT_UPGRADES
+        .map((u) => ({ id: u.id, cost: g.patentUpgradeCost(s, u.id) }))
+        .filter((o) => o.cost !== null)
+        .sort((a, b) => a.cost - b.cost)[0];
+      if (!g.buyPatentUpgrade(s, next.id)) break;
+    }
     console.log(`--- Verkauf ${++sales} nach ${formatDuration(t - runStart)}: +${gain} Patente, gesamt ${s.patents} ---`);
     seen = new Set();
     runStart = t;
   }
 }
-console.log(`Ende: ${formatMoney(s.lifetimeEarned)} Umsatz, ${s.patents} Patente, ${s.achievements.length} Erfolge, ${s.ordersDone} Aufträge`);
+console.log(`Ende: ${formatMoney(s.lifetimeEarned)} Umsatz, ${s.patents} Patente, ${s.achievements.length} Erfolge, ${s.ordersDone} Aufträge, Laden ${JSON.stringify(s.patentUpgrades)}`);
