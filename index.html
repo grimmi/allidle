@@ -2,21 +2,23 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>allidle</title>
   <meta name="description" content="Ein Idle Game: von der Werkbank zur Nanofabrik.">
   <meta name="theme-color" content="#1b211c">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="preload" href="fonts/barlow-semi-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/main.js"></script>
 </head>
-<body>
+<body data-view="machines">
   <header class="display">
     <div class="display-row">
       <h1>allidle</h1>
       <p class="money" id="money">0 €</p>
-      <p class="rate" id="rate">0 € pro Sekunde</p>
+      <p class="rate" id="rate">0 €/s</p>
     </div>
     <div class="belt" id="belt" aria-hidden="true"></div>
   </header>
@@ -24,12 +26,17 @@
   <noscript><p class="noscript">Dieses Spiel braucht JavaScript.</p></noscript>
 
   <main>
-    <section class="work" aria-label="Handarbeit">
+    <div class="dock">
       <button class="press" id="press" type="button">
         <strong>Werkstück fertigen</strong>
         <span id="click-value">+1 €</span>
       </button>
-    </section>
+      <nav class="tabs" id="tabs" aria-label="Bereiche">
+        <button type="button" data-view="machines" aria-current="true">Maschinen</button>
+        <button type="button" data-view="upgrades">Verbesserungen<span class="badge" id="upgrades-badge" hidden></span></button>
+        <button type="button" data-view="company">Firma<span class="badge" id="company-badge" hidden></span></button>
+      </nav>
+    </div>
 
     <section class="upgrades plate" aria-labelledby="upgrades-title">
       <h2 id="upgrades-title">Verbesserungen</h2>

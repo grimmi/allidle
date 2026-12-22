@@ -16,6 +16,10 @@ npm run balance  # simuliert einen Spieler und zeigt, wann er was erreicht
 
 Einmalig auf GitHub: **Settings → Pages → Build and deployment**, dort „Deploy from a branch“ und den Branch `main` mit Ordner `/ (root)` wählen. Danach ist jeder Push auf `main` nach ein bis zwei Minuten unter <https://grimmi.github.io/allidle/> online.
 
+## Auf dem Handy
+
+Die Oberfläche ist zuerst für Handys gebaut, ab 960 px Breite stehen alle Bereiche nebeneinander. Über „Zum Startbildschirm hinzufügen“ im Browser startet das Spiel im Vollbild wie eine App. Auf dem iPhone hat diese App einen eigenen Spielstand, getrennt von Safari: am besten gleich zu Beginn hinzufügen oder den Stand per Export übertragen.
+
 ## Aufbau
 
 | Datei | Inhalt |

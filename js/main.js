@@ -34,6 +34,12 @@ function setAffordable(button, cost) {
   button.style.setProperty('--progress', affordable ? '100%' : `${Math.floor((state.money / cost) * 100)}%`);
 }
 
+function setBadge(badge, count, meaning) {
+  badge.hidden = !count;
+  setText(badge, count > 99 ? '99+' : String(count));
+  badge.title = meaning;
+}
+
 // --- Speichern ---
 
 const storage = {
@@ -177,7 +183,12 @@ function renderUpgrades() {
     }));
     $('upgrades-empty').hidden = upgrades.length > 0;
   }
-  for (const { upgrade, button } of upgradeButtons) setAffordable(button, upgrade.cost);
+  let affordable = 0;
+  for (const { upgrade, button } of upgradeButtons) {
+    setAffordable(button, upgrade.cost);
+    if (!button.disabled) affordable += 1;
+  }
+  setBadge($('upgrades-badge'), affordable, 'bezahlbar');
 }
 
 // --- Firma ---
@@ -193,6 +204,7 @@ function renderCompany() {
   setText($('patent-hint'),
     `Beim Verkauf der Firma beginnst du neu, behältst aber Patente. Jedes bringt dauerhaft ${bonus(1)} Einnahmen. `
     + `Nächstes Patent bei ${formatMoney(game.nextPatentAt(state))} Umsatz insgesamt.`);
+  setBadge($('company-badge'), gain, 'Patente beim Verkauf');
   const sell = $('sell');
   setText(sell, gain ? `Verkaufen für ${plural(gain)}` : 'Noch kein Käufer');
   sell.disabled = !gain;
@@ -228,7 +240,7 @@ function renderBelt(now) {
 function render() {
   const rate = game.totalRate(state);
   setText($('money'), formatMoney(state.money));
-  setText($('rate'), `${formatMoney(rate)} pro Sekunde`);
+  setText($('rate'), `${formatMoney(rate)}/s`);
   setText($('click-value'), `+${formatMoney(game.clickValue(state))}`);
   renderMachines();
   renderUpgrades();
@@ -251,14 +263,43 @@ function tick() {
   renderBelt(now);
 }
 
-$('press').addEventListener('click', () => {
+function press() {
   game.click(state);
   addPart(true);
   render();
+}
+// Schon beim Berühren zählen: reagiert sofort und erlaubt Tippen mit mehreren Fingern,
+// denn "click" gibt es nur für den ersten Finger.
+let handledByPointer = false;
+$('press').addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  handledByPointer = true;
+  press();
+});
+// Tastatur und Bedienungshilfen lösen nur "click" aus.
+$('press').addEventListener('click', (event) => {
+  if (event.detail === 0 || !handledByPointer) press();
+  handledByPointer = false;
 });
 // Gedrückt gehaltene Eingabetaste soll nicht dauerklicken.
 $('press').addEventListener('keydown', (event) => {
   if (event.repeat && event.key === 'Enter') event.preventDefault();
+});
+
+// Auf kleinen Bildschirmen ist immer nur ein Bereich sichtbar, jeder merkt sich seine Position.
+const scrollPositions = {};
+function showView(view) {
+  scrollPositions[document.body.dataset.view] = scrollY;
+  document.body.dataset.view = view;
+  for (const tab of $('tabs').children) {
+    if (tab.dataset.view === view) tab.setAttribute('aria-current', 'true');
+    else tab.removeAttribute('aria-current');
+  }
+  scrollTo(0, scrollPositions[view] ?? 0);
+}
+$('tabs').addEventListener('click', (event) => {
+  const tab = event.target.closest('button');
+  if (tab) showView(tab.dataset.view);
 });
 
 $('amounts').addEventListener('click', (event) => {
@@ -284,6 +325,7 @@ $('sell-dialog').addEventListener('close', () => {
   game.sellCompany(state);
   save();
   render();
+  showView('machines');
   scrollTo(0, 0);
 });
 
