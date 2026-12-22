@@ -1,0 +1,16 @@
+{
+  "name": "Letztes Licht",
+  "short_name": "Letztes Licht",
+  "description": "Tower Defense als Roguelike: Verteidige das letzte Leuchtfeuer gegen die Schatten der Nacht.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a1030",
+  "theme_color": "#0a1030",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
