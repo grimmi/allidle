@@ -1,10 +1,11 @@
-// Effekte: Funken, Rauch, Bodenlichter, Leuchtspur, Flammen, Lebensbalken, Wetter, Himmel.
+// Effekte: Feuerbälle, Rauch, Funken, Brandspuren, Bodenlichter, Leuchtspur, Lebensbalken, Wetter, Himmel, Bildstimmung.
 // Alle Sammler arbeiten gleich: begin(), beliebig oft add(...), end().
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage,
-  InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Points, Quaternion, ShaderMaterial, Vector3,
-} from '../../licht/vendor/three.js';
-import { shared, UP } from './models.js';
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute,
+  InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Points, Quaternion, ShaderMaterial, Vector3, Vector4,
+} from '../vendor/three.js';
+import { shared } from './material.js';
+import { UP } from './models.js';
 
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 const NOISE = `
@@ -15,6 +16,8 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1 + 7.3) * 0.28 + noise(p * 4.3 + 3.1) * 0.17; }`;
 const glowing = (options) => new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, ...options });
+/** Farbe ist schon mit der Deckung verrechnet: Rauch deckt ab, Feuer leuchtet, beides in einem Zug. */
+const covering = (options) => new ShaderMaterial({ transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, ...options });
 const matrix = new Matrix4();
 const quat = new Quaternion();
 const position = new Vector3();
@@ -114,35 +117,134 @@ export class Beams extends Batch {
   }
 }
 
-// --- Flammen: Flächen, die sich zur Kamera drehen ---
+// --- Feuerbälle, Flammen und Rauch: gerechnete Bildfolgen auf Flächen, die zur Kamera blicken ---
 
-export class Flames extends Batch {
+export const BOOM = 0;
+export const FLAME = 1;
+export const SMOKE = 2;
+export const FLASH = 3;
+export const smokeLight = { value: new Color('#8a8078') }; // Farbe, in der Rauch vom Himmel beleuchtet wird
+
+export class Sprites {
+  constructor(sheets, capacity = 420) {
+    this.capacity = capacity;
+    this.list = []; // laufende Bildfolgen
+    this.now = []; // nur für dieses Bild
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const dynamic = (name) => { const a = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage); g.setAttribute(name, a); return a; };
+    [this.place, this.look, this.tint] = ['place', 'look', 'tint'].map(dynamic);
+    this.mesh = new Mesh(g, covering({
+      uniforms: { uBoom: { value: sheets.explosion }, uFlame: { value: sheets.flame }, uSmoke: { value: sheets.smoke }, uLit: smokeLight, uMist: shared.uMist, uFar: shared.uFar },
+      vertexShader: `attribute vec4 place; attribute vec4 look; attribute vec4 tint; varying vec2 vUv; varying vec4 vLook; varying vec4 vTint; varying vec3 vWorld;
+        void main() { vUv = vec2(position.x + 0.5, 0.5 - position.y); vLook = look; vTint = tint; vWorld = place.xyz;
+          float c = cos(look.w), s = sin(look.w); vec2 p = mat2(c, s, -s, c) * position.xy * place.w; if (look.x == 1.0) p.y *= 1.25;
+          vec4 mv = viewMatrix * vec4(place.xyz, 1.0); mv.xy += p; gl_Position = projectionMatrix * mv;
+          vec4 near = projectionMatrix * vec4(mv.xy, mv.z + min(place.w * 0.45, -mv.z * 0.5), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; }`,
+      fragmentShader: `uniform sampler2D uBoom, uFlame, uSmoke; uniform vec3 uLit, uMist; uniform vec4 uFar; varying vec2 vUv; varying vec4 vLook; varying vec4 vTint; varying vec3 vWorld;
+        vec2 cell(float f) { return (vec2(mod(f, 8.0), floor(f / 8.0)) + clamp(vUv, 0.012, 0.988)) / 8.0; }
+        void main() {
+          float kind = vLook.x, f = floor(vLook.y), t = fract(vLook.y), g = kind == 1.0 ? mod(f + 1.0, 64.0) : min(f + 1.0, 63.0); vec4 color;
+          if (kind == 3.0) {
+            vec2 p = vUv * 2.0 - 1.0; float d = length(p), a = atan(p.y, p.x); float star = pow(abs(cos(a * 2.5 + vLook.y)), 6.0) * 0.75 + 0.25;
+            float glow = pow(max(0.0, 1.0 - d / max(0.12, star)), 2.0) * 2.4 + pow(max(0.0, 1.0 - d), 3.0) * 0.8;
+            color = vec4(vTint.rgb * glow * vLook.z, 0.0);
+          } else {
+            vec3 s;
+            if (kind < 0.5) s = mix(texture2D(uBoom, cell(f)).rgb, texture2D(uBoom, cell(g)).rgb, t);
+            else if (kind < 1.5) s = mix(texture2D(uFlame, cell(f)).rgb, texture2D(uFlame, cell(g)).rgb, t);
+            else s = mix(texture2D(uSmoke, cell(f)).rgb, texture2D(uSmoke, cell(g)).rgb, t);
+            float h = s.r * (kind < 0.5 ? 1.0 : 1.5), cover = s.g * vTint.a * (kind == 1.0 ? 0.35 : 1.0);
+            vec3 fire = vec3(smoothstep(kind < 0.5 ? 0.12 : 0.03, 0.62, h) * 1.9, smoothstep(0.12, 1.0, h) * 0.95, smoothstep(0.5, 1.15, h) * 0.42) * vLook.z;
+            if (kind < 0.5) fire *= 0.3 + pow(s.b, 1.5) * 1.5; else fire *= 1.35;
+            vec3 ash = vTint.rgb * uLit * (0.1 + pow(s.b, 1.7) * 2.6) * (kind < 0.5 ? 1.0 - smoothstep(0.02, 0.3, h) : 1.0);
+            float haze = smoothstep(uFar.z, uFar.w, dot(vWorld.xz, uFar.xy)) * 0.8;
+            color = vec4(mix(ash, uMist, haze) * cover + fire * (kind < 0.5 ? s.g : 1.0) * vTint.a, cover);
+          }
+          gl_FragColor = color;
+          ${OUT}
+        }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+  }
+
+  /** Bildfolge, die einmal abläuft. grow: Wachstum über die Laufzeit, delay: späterer Start */
+  play(kind, x, y, z, size, life, { vx = 0, vy = 0, vz = 0, grow = 0, power = 1, tint = 1, alpha = 1, delay = 0, spin = 0, from = 0, drag = 1.2 } = {}) {
+    if (this.list.length > this.capacity * 0.8) this.list.shift();
+    this.list.push({ kind, x, y, z, size, life, vx, vy, vz, grow, power, tint, alpha, age: -delay, turn: kind === FLAME ? 0 : Math.random() * 6.3, spin, from, drag });
+  }
+
+  /** Dauerflamme, jedes Bild neu anmelden. */
+  flame(x, y, z, size, power = 1, seed = 0) {
+    this.now.push({ kind: FLAME, x, y: y + size * 0.5, z, size, frame: (shared.uTime.value * 26 + seed * 17.3) % 64, power, tint: 0.4, alpha: 1, turn: 0 });
+  }
+
+  begin() { this.now.length = 0; }
+
+  end(dt, camera) {
+    const all = this.now;
+    let n = 0;
+    for (const p of this.list) {
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      this.list[n] = p;
+      n += 1;
+      if (p.age < 0) continue;
+      const slow = Math.exp(-p.drag * dt);
+      p.vx *= slow; p.vz *= slow; p.vy *= slow;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.turn += p.spin * dt;
+      const t = p.age / p.life;
+      all.push({ kind: p.kind, x: p.x, y: p.y, z: p.z, size: p.size * (1 + p.grow * t), frame: p.kind === FLASH ? p.turn * 7 : (p.from + (1 - p.from) * t) * 62.9, power: p.kind === FLASH ? p.power * (1 - t) : p.power, tint: p.tint, alpha: p.kind === BOOM ? p.alpha * Math.min(1, (1 - t) * 1.7) ** 1.3 : p.alpha, turn: p.turn });
+    }
+    this.list.length = n;
+    const e = camera.matrixWorldInverse.elements;
+    for (const p of all) p.depth = e[2] * p.x + e[6] * p.y + e[10] * p.z;
+    all.sort((a, b) => a.depth - b.depth);
+    const count = Math.min(all.length, this.capacity);
+    for (let i = 0; i < count; i += 1) {
+      const p = all[all.length - count + i];
+      this.place.setXYZW(i, p.x, p.y, p.z, p.size);
+      this.look.setXYZW(i, p.kind, p.frame, p.power, p.turn);
+      if (typeof p.tint === 'number') this.tint.setXYZW(i, p.tint, p.tint, p.tint, p.alpha); else this.tint.setXYZW(i, p.tint.r, p.tint.g, p.tint.b, p.alpha);
+    }
+    this.mesh.geometry.instanceCount = count;
+    this.mesh.visible = count > 0;
+    for (const a of [this.place, this.look, this.tint]) a.needsUpdate = true;
+  }
+}
+
+// --- Spuren am Boden: Brandflecken, Lachen, weiche Schatten unter Figuren ---
+
+export const SCORCH = 0;
+export const OOZE = 1;
+export const SHADE = 2;
+export class Marks extends Batch {
   constructor() {
-    super(new PlaneGeometry(1, 1).translate(0, 0.42, 0), glowing({
-      side: DoubleSide,
+    super(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), covering({
       uniforms: { uTime: shared.uTime },
       vertexShader: `${HEAD}\nvoid main() { ${PASS} gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
       fragmentShader: `${FHEAD}\n${NOISE}
         void main() {
-          vec2 p = vec2((vUv.x - 0.5) * 2.0, vUv.y);
-          float t = uTime * 1.5 + vExtra.x * 17.0;
-          float n = fbm(vec2(p.x * 1.7 + vExtra.x * 9.0, p.y * 2.1 - t));
-          p.x += (n - 0.5) * 0.9 * p.y;
-          float body = 1.0 - length(vec2(p.x * (1.15 + p.y * 1.5), (p.y - 0.3) * (p.y > 0.3 ? 1.35 : 3.2)));
-          float f = smoothstep(0.0, 0.5, body + (n - 0.55) * 0.75 * smoothstep(0.1, 0.8, p.y));
-          float core = smoothstep(0.35, 1.0, body + (n - 0.5) * 0.3);
-          vec3 c = mix(vTint, vec3(1.0, 0.86, 0.5) * (vTint.r + vTint.g + vTint.b) * 0.75, core);
-          gl_FragColor = vec4(c * f * (0.55 + core * 1.5), 1.0);
+          vec2 p = vUv * 2.0 - 1.0; float d = length(p), a = atan(p.y, p.x), seed = vExtra.y; vec3 c = vec3(0.0), lit = vec3(0.0); float k;
+          if (vExtra.x > 1.5) k = pow(max(0.0, 1.0 - d), 1.4) * 0.62;
+          else if (vExtra.x > 0.5) { float n = fbm(p * 2.2 + seed) ; k = smoothstep(0.62, 0.5, d + (n - 0.5) * 0.9) * 0.86; c = vec3(0.045, 0.036, 0.02); lit = vec3(0.10, 0.12, 0.09) * smoothstep(0.55, 0.75, fbm(p * 3.1 + seed * 2.0)) * k * 0.6; }
+          else { float n = fbm(p * 3.0 + seed), rays = fbm(vec2(a * 3.2 + seed, 0.7)); k = smoothstep(0.95, 0.15, d + (n - 0.5) * 0.55 - (rays - 0.5) * 0.7 * d); c = vec3(0.012, 0.010, 0.009);
+            lit = vec3(1.0, 0.2, 0.03) * smoothstep(0.66, 0.85, fbm(p * 7.0 + seed + uTime * 0.12)) * vExtra.z * k * 2.4; k *= 0.88; }
+          k *= vExtra.w; gl_FragColor = vec4(c * k + lit * vExtra.w, k);
           ${OUT}
         }`,
-    }), 90, 3);
+    }), 460, 0);
   }
 
-  add(x, y, z, size, facing, color, strength, seed) {
-    matrix.compose(position.set(x, y, z), facing, scaling.set(size, size * 1.35, size));
-    this.put(color, strength, seed);
+  add(kind, x, z, radius, alpha = 1, seed = 0, ember = 0, wide = 1) {
+    matrix.makeScale(radius * wide, 1, radius).setPosition(x, 0.012 + kind * 0.004 + (seed % 7) * 0.0006, z);
+    this.put(WHITE, 1, kind, seed, ember, alpha);
   }
 }
+const WHITE = new Color('#ffffff');
 
 // --- Lebensbalken ---
 
@@ -171,49 +273,43 @@ export class Bars extends Batch {
   }
 }
 
-// --- Partikel ---
+// --- Funken: ziehen in Flugrichtung Streifen ---
 
-export class Particles {
-  /** smoke: deckt ab statt zu leuchten, wächst beim Aufsteigen */
-  constructor(capacity = 1100, smoke = false) {
-    this.smoke = smoke;
+export class Sparks {
+  constructor(capacity = 1500) {
     this.capacity = capacity;
-    this.count = 0;
     this.list = [];
-    const g = new BufferGeometry();
-    this.position = new BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
-    this.color = new BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
-    this.size = new BufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage);
-    g.setAttribute('position', this.position);
-    g.setAttribute('tint', this.color);
-    g.setAttribute('size', this.size);
-    this.points = new Points(g, new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      ...(smoke ? {} : { blending: AdditiveBlending }),
-      uniforms: { uHeight: shared.uHeight },
-      vertexShader: `attribute vec3 tint; attribute float size; varying vec3 vTint; uniform float uHeight;
-        void main() { vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = size * projectionMatrix[1][1] * uHeight * 0.5 / -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying vec3 vTint; void main() { float d = length(gl_PointCoord - 0.5) * 2.0;
-        ${smoke ? 'float a = pow(max(0.0, 1.0 - d), 1.3); gl_FragColor = vec4(vTint.rgb * 0.16 + 0.02, a * vTint.r);' : 'float a = pow(max(0.0, 1.0 - d), 1.7); gl_FragColor = vec4(vTint * a, 1.0);'} ${OUT} }`,
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const dynamic = (name, size) => { const a = new InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(DynamicDrawUsage); g.setAttribute(name, a); return a; };
+    this.place = dynamic('place', 4);
+    this.flight = dynamic('flight', 3);
+    this.tint = dynamic('tint', 3);
+    this.points = new Mesh(g, glowing({
+      vertexShader: `attribute vec4 place; attribute vec3 flight; attribute vec3 tint; varying vec2 vP; varying float vLong; varying vec3 vTint;
+        void main() { vTint = tint; vec4 mv = viewMatrix * vec4(place.xyz, 1.0); vec3 trail = mat3(viewMatrix) * flight * 0.03; float r = place.w * 0.5; float l = length(trail.xy);
+          vec2 along = l > 0.0001 ? trail.xy / l : vec2(1.0, 0.0); float thin = r / (1.0 + l / r * 0.5); vLong = (l + thin) / thin; vP = vec2(position.x * vLong, position.y);
+          mv.xy += along * position.x * (l + thin) + vec2(-along.y, along.x) * position.y * thin; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying vec2 vP; varying float vLong; varying vec3 vTint;
+        void main() { float d = length(vec2(max(0.0, abs(vP.x) - vLong + 1.0), vP.y)); float a = pow(max(0.0, 1.0 - d), 1.8); gl_FragColor = vec4(vTint * a * mix(1.0, 0.4 + 0.6 * smoothstep(-vLong, vLong, vP.x), step(1.5, vLong)), 1.0); ${OUT} }`,
     }));
     this.points.frustumCulled = false;
-    this.points.renderOrder = smoke ? 2 : 5;
+    this.points.renderOrder = 5;
   }
 
   /** life in Sekunden, gravity nach unten positiv */
-  add(x, y, z, vx, vy, vz, size, color, strength, life, gravity = 0) {
+  add(x, y, z, vx, vy, vz, size, color, strength, life, gravity = 0, bounce = 0) {
     if (this.list.length >= this.capacity) return;
-    this.list.push({ x, y, z, vx, vy, vz, size, r: color.r * strength, g: color.g * strength, b: color.b * strength, life, age: 0, gravity });
+    this.list.push({ x, y, z, vx, vy, vz, size, r: color.r * strength, g: color.g * strength, b: color.b * strength, life, age: 0, gravity, bounce });
   }
 
-  burst(x, y, z, count, speed, size, color, strength, life, gravity = 0) {
+  burst(x, y, z, count, speed, size, color, strength, life, gravity = 0, bounce = 0) {
     for (let i = 0; i < count; i += 1) {
       const a = Math.random() * Math.PI * 2;
       const up = Math.random() * 1.6 - 0.35;
       const v = speed * (0.35 + Math.random() * 0.65);
-      this.add(x, y, z, Math.cos(a) * v, up * v, Math.sin(a) * v, size * (0.6 + Math.random() * 0.8), color, strength, life * (0.6 + Math.random() * 0.6), gravity);
+      this.add(x, y, z, Math.cos(a) * v, up * v, Math.sin(a) * v, size * (0.6 + Math.random() * 0.8), color, strength, life * (0.6 + Math.random() * 0.6), gravity, bounce);
     }
   }
 
@@ -229,23 +325,24 @@ export class Particles {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
+      if (p.bounce && p.y < 0.03) { p.y = 0.03; p.vy = Math.abs(p.vy) * p.bounce; }
       const fade = 1 - p.age / p.life;
-      this.position.setXYZ(n, p.x, p.y, p.z);
-      this.color.setXYZ(n, p.r * fade, p.g * fade, p.b * fade);
-      this.size.setX(n, p.size * (this.smoke ? 1.7 - fade : 0.4 + fade * 0.6));
+      this.place.setXYZW(n, p.x, p.y, p.z, p.size * (0.4 + fade * 0.6));
+      this.flight.setXYZ(n, p.vx, p.vy, p.vz);
+      this.tint.setXYZ(n, p.r * fade, p.g * fade, p.b * fade);
       this.list[n] = p;
       n += 1;
     }
     this.list.length = n;
-    this.points.geometry.setDrawRange(0, n);
+    this.points.geometry.instanceCount = n;
     this.points.visible = n > 0;
-    for (const attribute of [this.position, this.color, this.size]) attribute.needsUpdate = true;
+    for (const attribute of [this.place, this.flight, this.tint]) attribute.needsUpdate = true;
   }
 }
 
 // --- Wetter: Asche, Regen oder Funken, bewegt allein auf der Grafikkarte ---
 
-export function createWeather(count = 420) {
+export function createWeather(count = 700) {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(count * 3).map(() => Math.random()), 3));
   const points = new Points(g, glowing({
@@ -255,7 +352,7 @@ export function createWeather(count = 420) {
         float s = position.x * 31.7 + position.z * 17.3; float t = uTime; vec3 p; float size;
         if (uKind > 0.5 && uKind < 1.5) {
           float y = mod(position.y * 13.0 - t * (13.0 + position.z * 4.0), 13.0);
-          p = vec3(position.x * 22.0 - 5.0 + y * 0.12, y, position.z * 12.0 - 6.0); vA = 0.34; size = 0.5;
+          p = vec3(position.x * 22.0 - 5.0 + y * 0.12, y, position.z * 12.0 - 6.0); vA = 0.2 + 0.2 * fract(s); size = 0.62;
         } else {
           float rise = uKind < 0.5 ? -0.35 : 0.8;
           p = vec3(position.x * 20.0 - 4.0 + sin(t * 0.6 + s) * 0.7, mod(position.y * 12.0 + t * rise * (0.6 + position.x), 12.0), position.z * 10.0 - 6.0);
@@ -265,7 +362,7 @@ export function createWeather(count = 420) {
         gl_PointSize = size * projectionMatrix[1][1] * uHeight * 0.5 / -mv.z; gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `uniform vec3 uColor; uniform float uKind; varying float vA; void main() { vec2 q = gl_PointCoord - 0.5; float a;
-      if (uKind > 0.5 && uKind < 1.5) a = smoothstep(0.035, 0.0, abs(q.x + q.y * -0.12)) * smoothstep(0.5, 0.1, abs(q.y));
+      if (uKind > 0.5 && uKind < 1.5) a = smoothstep(0.02, 0.0, abs(q.x + q.y * -0.12)) * smoothstep(0.5, 0.1, abs(q.y));
       else a = pow(max(0.0, 1.0 - length(q) * 2.0), 1.4);
       gl_FragColor = vec4(uColor * vA * a, 1.0); ${OUT} }`,
   }));
@@ -289,28 +386,49 @@ export function createCone() {
   return mesh;
 }
 
-// --- Himmel: Verlauf, Wolken, Sterne und Sonne oder Mond ---
+// --- Himmel: zwei Aufnahmen, die beim Aktwechsel ineinander übergehen ---
 
-export function createSky() {
-  return new Mesh(new PlaneGeometry(190, 120), new ShaderMaterial({
+export function createSky(first) {
+  return new Mesh(new PlaneGeometry(190, 118.75), new ShaderMaterial({
     depthWrite: false,
-    uniforms: { uTime: shared.uTime, uTop: { value: new Color() }, uMiddle: { value: new Color() }, uLow: { value: new Color() }, uDisc: { value: new Color() }, uCloud: { value: new Color() }, uStars: { value: 0 }, uFlash: { value: 0 }, uDiscAt: { value: new Vector3(18, 15, 4.6) } },
-    vertexShader: 'varying vec3 vP; void main() { vP = position + vec3(12.0, 42.0, 0.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 vP; uniform float uTime, uStars, uFlash; uniform vec3 uTop, uMiddle, uLow, uDisc, uCloud, uDiscAt; ${NOISE}
+    uniforms: { uTime: shared.uTime, uA: { value: first }, uB: { value: first }, uMix: { value: 0 }, uPower: { value: 1 }, uFlash: { value: 0 }, uMist: shared.uMist },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = vec2(uv.x, 1.0 - uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform sampler2D uA, uB; uniform float uTime, uMix, uPower, uFlash; uniform vec3 uMist; ${NOISE}
       void main() {
-        float h = vP.y / 45.0;
-        vec3 c = mix(uLow, uMiddle, smoothstep(-0.02, 0.3, h)); c = mix(c, uTop, smoothstep(0.22, 0.95, h));
-        vec2 g = vP.xy * 0.9; vec2 cell = floor(g); float r = hash(cell);
-        c += smoothstep(0.1, 0.0, length(fract(g) - 0.5)) * step(0.93, r) * uStars * smoothstep(0.15, 0.6, h) * (0.6 + 0.4 * sin(uTime * 2.0 + r * 90.0));
-        float m = length(vP.xy - uDiscAt.xy); float disc = smoothstep(uDiscAt.z, uDiscAt.z - 0.12, m);
-        c = mix(c, uDisc * (0.75 + fbm(vP.xy * 0.45) * 0.5), disc);
-        c += uDisc * (exp(-max(0.0, m - uDiscAt.z) * 0.28) * 0.3 + exp(-m * 0.07) * 0.16);
-        float n = fbm(vec2(vP.x * 0.045 + uTime * 0.012, vP.y * 0.13)) * 0.6 + fbm(vec2(vP.x * 0.1 - uTime * 0.008, vP.y * 0.3 + 5.0)) * 0.4;
-        float cloud = smoothstep(0.42, 0.72, n) * smoothstep(0.02, 0.3, h);
-        c = mix(c, uCloud * (0.6 + n * 0.8) + uDisc * exp(-m * 0.12) * 0.35, cloud * 0.75);
-        c += vec3(0.65, 0.72, 1.0) * uFlash * (0.25 + cloud);
+        vec2 p = vUv; float high = 1.0 - p.y; p.x += sin(uTime * 0.011) * 0.02 * high; p += (vec2(fbm(vUv * 5.0 + uTime * 0.012), fbm(vUv * 5.0 + 7.0 - uTime * 0.01)) - 0.5) * 0.022 * smoothstep(0.1, 0.5, high);
+        vec3 c = mix(texture2D(uA, clamp(p, 0.002, 0.998)).rgb, texture2D(uB, clamp(p, 0.002, 0.998)).rgb, uMix);
+        c = c * uPower + pow(c, vec3(2.2)) * uPower * 1.3;
+        float bolt = uFlash * (0.4 + 1.6 * smoothstep(0.35, 0.75, fbm(vUv * vec2(7.0, 5.0) + 3.0)));
+        c += vec3(0.5, 0.62, 1.0) * bolt * (0.12 + dot(c, vec3(1.2)));
+        c = mix(uMist, c, smoothstep(0.88, 0.76, vUv.y) * 0.9 + 0.1);
         gl_FragColor = vec4(c, 1.0);
         ${OUT}
       }`,
   }));
 }
+
+/** Letzter Schritt vor dem Bildschirm: Druckwellen verzerren, Kontrast, Farbstimmung, Randabdunklung, Korn. */
+export const GRADE = {
+  uniforms: {
+    tDiffuse: { value: null }, uTime: { value: 0 }, uAspect: { value: 1 }, uExposure: { value: 1 }, uPunch: { value: 0 },
+    uShadow: { value: new Color('#101820') }, uGain: { value: new Color('#ffffff') }, uWaves: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
+  },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uTime, uAspect, uExposure, uPunch; uniform vec3 uShadow, uGain; uniform vec4 uWaves[4];
+    vec3 aces(vec3 c) {
+      c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
+      c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+      return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0); }
+    void main() {
+      vec2 uv = vUv;
+      for (int i = 0; i < 4; i++) { vec4 w = uWaves[i]; if (w.w <= 0.0) continue; vec2 d = (vUv - w.xy) * vec2(uAspect, 1.0); float l = length(d); float ring = (l - w.z) / 0.05; uv -= d / max(l, 0.001) * exp(-ring * ring) * w.w * vec2(1.0 / uAspect, 1.0); }
+      vec2 off = (vUv - 0.5) * (0.0004 + uPunch * 0.004);
+      vec3 c = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
+      c = aces(c * uExposure / 0.6);
+      float l = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(vec3(l), c, 0.92); c = mix(c, c * c * (3.0 - 2.0 * c), 0.3); c = c * uGain + uShadow * (1.0 - l) * (1.0 - l) * 0.12;
+      vec2 v = vUv - 0.5; c *= 1.0 - dot(v, v) * 0.62;
+      c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+      float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += grain * 0.028 * (1.0 - l * 0.6);
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};

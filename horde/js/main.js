@@ -1,6 +1,7 @@
 // Oberfläche und Steuerung.
 import { ACTS, BASE, CARDS, HEADQUARTERS, RARITIES, SPECIALS, THREAT_HEALTH, THREAT_MEDALS, TOTAL_WAVES, VERSION, WEAPONS, ZOMBIES } from './data.js';
 import * as game from './game.js';
+import { loadAssets } from './assets.js';
 import { createScene } from './scene.js';
 
 const SAVE_KEY = 'horde-save';
@@ -63,8 +64,24 @@ function save() {
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let scene;
 try {
-  scene = createScene($('scene'), { calm });
+  if (!document.createElement('canvas').getContext('webgl2')) throw new Error('WebGL 2 fehlt');
 } catch (error) {
+  noScene(error);
+}
+const assets = await loadAssets({ small: (navigator.deviceMemory ?? 8) <= 3, progress: (share) => $('load').style.setProperty('--share', share) }).catch((error) => {
+  $('load').hidden = true;
+  $('notice').hidden = false;
+  $('notice').textContent = 'Die Bilder für die Grafik konnten nicht geladen werden. Prüfe deine Verbindung und lade die Seite neu.';
+  throw error;
+});
+try {
+  scene = createScene($('scene'), assets, { calm });
+} catch (error) {
+  noScene(error);
+}
+$('load').hidden = true;
+function noScene(error) {
+  $('load').hidden = true;
   $('notice').hidden = false;
   $('notice').textContent = 'Dein Browser kann hier keine 3D-Grafik zeigen. Prüfe, ob WebGL oder die Hardwarebeschleunigung ausgeschaltet ist, oder nimm einen anderen Browser.';
   throw error;
@@ -178,7 +195,7 @@ let last = performance.now();
 let rest = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); // die Uhr des ersten Bildes liegt vor dem Aufbau
   last = now;
   watchSpeed(dt);
   const stopped = paused || document.querySelector('dialog[open]');

@@ -2,46 +2,67 @@
 // Welt: x = Abstand zur Festung, y = Höhe, z = quer zur Straße. Im Querformat steht die Festung als Turm
 // da und die Kamera schaut von der Seite; hochkant ist sie eine Bastion und die Horde kommt von oben.
 import {
-  ACESFilmicToneMapping, Color, DirectionalLight, EffectComposer, Group, HalfFloatType, HemisphereLight, InstancedBufferAttribute, InstancedMesh,
-  DynamicDrawUsage, MathUtils, Matrix4, Mesh, OutputPass, PCFShadowMap, PerspectiveCamera, PointLight, Quaternion, Raycaster, RenderPass, Scene,
-  UnrealBloomPass, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
-} from '../../licht/vendor/three.js';
+  Color, DirectionalLight, EffectComposer, Group, HalfFloatType, HemisphereLight, InstancedMesh, MathUtils, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera,
+  PlaneGeometry, PMREMGenerator, PointLight, Quaternion, Raycaster, RenderPass, Scene, ShaderPass, UnrealBloomPass, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  ACESFilmicToneMapping, mergeGeometries,
+} from '../vendor/three.js';
+import { ACT_IDS } from './assets.js';
 import { ACTS, FLOORS, HALF_DEPTH, MAX_ALIVE, SPAWN_X, WEAPONS, ZOMBIES } from './data.js';
 import * as game from './game.js';
 import * as models from './models.js';
-import { Bars, Beams, createCone, createSky, createWeather, Decals, Flames, GLOW, Particles, WAVE } from './effects.js';
+import { Bars, Beams, BOOM, createCone, createSky, createWeather, Decals, FLASH, GLOW, GRADE, Marks, OOZE, SCORCH, SHADE, SMOKE, smokeLight, Sparks, Sprites, WAVE } from './effects.js';
+import { BONE, Crowd, PITCH_HIGH, PITCH_LOW, SOLDIER_ROWS, ZOMBIE_ROWS } from './figures.js';
+import { shared, worldMaterial } from './material.js';
 
-const { FLOOR, GROUND_FLOOR, NEST_GAP, NEST_SCALE, TOWER_WIDTH, WALL_HALF, WALL_TOP, shared } = models;
+const { FLOOR, GROUND_FLOOR, NEST_GAP, NEST_SCALE, TOWER_WIDTH, WALL_HALF, WALL_TOP } = models;
 const color = (value) => new Color(value);
 const WHITE = color('#ffffff');
 const FIRE = color('#ff6a1e');
 const WARM = color('#ffc26a');
 const TRACER = color('#ffd98a');
 const ACID = color('#b4ff3a');
-const OOZE = color('#7f9f3a');
+const BLACK = color('#4a4340');
+const DUST = color('#7c7064');
+const GORE = color('#3c3a1e');
+const BRASS = color('#ffffff');
 const RED = color('#ff3b2a');
 const MARK = color('#ff8a2a');
 const BLUE = color('#9fc4ff');
 const floorY = (slot) => GROUND_FLOOR + slot * FLOOR;
 
+// mist: Dunst, key: Sonne oder Mond, env: Stärke des Himmelslichts, haze: Farbe des beleuchteten Rauchs
 const LOOKS = {
-  abend: { top: '#241a38', middle: '#7a3a3f', low: '#e8803a', disc: '#ffb25a', cloud: '#5a2f3c', stars: 0.15, mist: '#7a4238', rim: '#ff9a5a', key: '#ffb98a', keyPower: 2.3, sky: '#8a6a8a', ground: '#3a2a2a', ambient: 1.35, weather: 0, drops: '#ffcf9a', wet: 0 },
-  nacht: { top: '#04070f', middle: '#0f1a30', low: '#2a3e5c', disc: '#cfdcff', cloud: '#141d30', stars: 0.4, mist: '#1c2a42', rim: '#8fb0ff', key: '#a9c0ff', keyPower: 1.7, sky: '#5670a8', ground: '#1a2030', ambient: 1.25, weather: 1, drops: '#9fb8e0', wet: 1 },
-  blut: { top: '#0d0408', middle: '#3a0c14', low: '#8a2418', disc: '#ff4a2a', cloud: '#2a0a10', stars: 0.3, mist: '#4a1616', rim: '#ff6a4a', key: '#ff9a80', keyPower: 1.9, sky: '#8a4a58', ground: '#2a1014', ambient: 1.3, weather: 2, drops: '#ff8a3a', wet: 0.3 },
+  abend: { sky: 1.0, mist: '#5f4840', rim: '#ff9a5a', key: '#ffc594', keyPower: 3.6, hemi: '#7f86a4', ground: '#3a322c', ambient: 0.45, env: 0.8, haze: '#8f7c72', shadow: '#0e1a34', gain: '#fffaf4', exposure: 1.0, weather: 0, drops: '#8f7a68', wet: 0.12 },
+  nacht: { sky: 0.85, mist: '#1d2a3f', rim: '#7f9fe0', key: '#9fb8f0', keyPower: 1.9, hemi: '#46587c', ground: '#161b26', ambient: 0.5, env: 0.85, haze: '#465268', shadow: '#0c1a38', gain: '#eaf2ff', exposure: 1.3, weather: 1, drops: '#8fa6cc', wet: 1 },
+  blut: { sky: 1.0, mist: '#3d130d', rim: '#ff5a30', key: '#ffa27a', keyPower: 2.9, hemi: '#75565a', ground: '#24100c', ambient: 0.6, env: 1.3, haze: '#75503f', shadow: '#141226', gain: '#fff6f0', exposure: 1.45, weather: 2, drops: '#ff7a2a', wet: 0.45 },
 };
 
 export const QUALITY = {
-  schoen: { ratio: 2, bloom: true, shadows: 2048, samples: 4 },
-  mittel: { ratio: 1.5, bloom: true, shadows: 1024, samples: 2 },
-  sparsam: { ratio: 1.25, bloom: false, shadows: 0, samples: 0 },
+  schoen: { ratio: 2, bloom: true, shadows: 2048, samples: 4, detail: 0, rich: 1 },
+  mittel: { ratio: 1.5, bloom: true, shadows: 1024, samples: 2, detail: 1, rich: 0.75 },
+  sparsam: { ratio: 1.1, bloom: false, shadows: 0, samples: 0, detail: 1, rich: 0.4, plain: true },
 };
 const ZOMBIE_SCALE = 1.12;
-const TALL = { schlurfer: 1.25, laeufer: 1.2, kriecher: 0.6, speier: 1.3, panzer: 1.35, brocken: 1.75, boss: 3 };
+const TALL = { schlurfer: 1.25, laeufer: 1.2, kriecher: 0.6, speier: 1.3, panzer: 1.35, brocken: 1.65, boss: 2.95 };
+// Je Zombieart: Figur, Gangart, Ausrüstung, Größe, Weg je Doppelschritt
+const BODIES = {
+  schlurfer: [['mann', 'gang'], ['frau', 'schleifen'], ['arbeiter', 'stapfen'], ['kapuze', 'schleifen']],
+  laeufer: [['sport', 'rennen'], ['kapuze', 'rennen'], ['frau', 'rennen']],
+  kriecher: [['mann', 'kriechen'], ['sport', 'kriechen']],
+  speier: [['speier', 'stapfen', 'speier', 1.05]],
+  panzer: [['polizei', 'stapfen', 'panzer', 1.1]],
+  brocken: [['brocken', 'schleifen', null, 1.42]],
+  boss: [['koloss', 'stapfen', 'boss', 1.75]],
+};
+const STEP_LENGTH = { gang: 0.8, schleifen: 0.62, stapfen: 0.84, rennen: 1.7, kriechen: 0.6 };
 
-export function createScene(canvas, { calm = false } = {}) {
+export function createScene(canvas, assets, { calm = false } = {}) {
+  models.useAssets(assets);
+  shared.uSurface.value = assets.surface;
+  shared.uRelief.value = assets.relief;
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = 1;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.info.autoReset = false;
 
@@ -50,22 +71,25 @@ export function createScene(canvas, { calm = false } = {}) {
 
   // --- Licht ---
   const key = new DirectionalLight('#ffffff', 2);
-  key.position.set(13, 13, 9);
+  key.position.set(14, 11, 8);
   key.target.position.set(4, 1, 0);
   key.castShadow = true;
-  Object.assign(key.shadow.camera, { left: -11, right: 11, top: 9, bottom: -7, near: 1, far: 40 });
-  key.shadow.bias = -0.0008;
-  key.shadow.normalBias = 0.035;
-  const ambient = new HemisphereLight('#ffffff', '#222222', 1.3);
-  const flash = new PointLight('#ffb060', 0, 9, 1.4);
-  const lampLight = new PointLight('#ffc070', 9, 6, 1.5);
+  Object.assign(key.shadow.camera, { left: -11, right: 11, top: 9, bottom: -7, near: 1, far: 42 });
+  key.shadow.bias = -0.0006;
+  key.shadow.normalBias = 0.03;
+  key.shadow.radius = 2.5;
+  const ambient = new HemisphereLight('#ffffff', '#222222', 1);
+  const flash = new PointLight('#ffb060', 0, 14, 1.3);
+  const lampLight = new PointLight('#ffb060', 9, 7, 1.4);
   lampLight.position.set(-1.3, GROUND_FLOOR + FLOOR * 1.6, 1.4);
   scene.add(key, key.target, ambient, flash, lampLight);
+  const prefilter = new PMREMGenerator(renderer);
+  const surroundings = assets.environments.map((map) => { const { texture } = prefilter.fromEquirectangular(map); map.dispose(); return texture; });
+  prefilter.dispose();
 
-  const solid = models.paintedMaterial();
-  const inside = models.paintedMaterial({ rim: 0.12, warm: 0.45 });
-  const zombieMaterial = models.paintedMaterial({ limbs: true, rim: 0.85, warm: 0.16 });
-  const groundMaterial = models.paintedMaterial({ ground: true, flatShading: false });
+  const solid = worldMaterial();
+  const inside = solid;
+  const groundMaterial = worldMaterial({ ground: true });
   const m4 = new Matrix4();
   const v = new Vector3();
   const v2 = new Vector3();
@@ -78,15 +102,15 @@ export function createScene(canvas, { calm = false } = {}) {
   const X = new Vector3(1, 0, 0);
 
   // --- Feste Umgebung ---
-  const sky = createSky();
+  const sky = createSky(assets.skies[0]);
   const weather = createWeather();
   const decals = new Decals();
   const beams = new Beams();
-  const flames = new Flames();
+  const marks = new Marks();
+  const sprites = new Sprites(assets.sheets);
   const bars = new Bars();
-  const sparks = new Particles(1300);
-  const smoke = new Particles(320, true);
-  scene.add(sky, weather, decals.mesh, beams.mesh, flames.mesh, bars.mesh, sparks.points, smoke.points);
+  const sparks = new Sparks(1500);
+  scene.add(sky, weather, marks.mesh, decals.mesh, beams.mesh, sprites.mesh, bars.mesh, sparks.points);
 
   let dice = 77;
   const random = () => { dice = (Math.imul(dice, 1664525) + 1013904223) >>> 0; return dice / 2 ** 32; };
@@ -102,48 +126,66 @@ export function createScene(canvas, { calm = false } = {}) {
   };
   add(models.plane(210, 150), 50, 0, -10, { shadow: false, material: groundMaterial });
   const fires = []; // brennende Stellen: x, y, z, Größe
+  const place = ({ geometry, fires: burning }, x, z, turn = 0, options = {}) => {
+    const side = turn ? -1 : 1;
+    for (const [fx, fy, fz] of burning) fires.push([x + fx * side, fy, z + fz * side, 1.15]);
+    return add(geometry, x, 0, z, { turn, ...options });
+  };
   {
-    let x = -9;
-    for (let i = 0; x < 26; i += 1) {
-      const width = 3 + random() * 2.6;
-      add(models.ruin(width, 3 + Math.floor(random() * 4), random, { color: ['#4f4a4a', '#5a4a40', '#454a52', '#554f46'][i % 4] }), x + width / 2, 0, -5.4 - random() * 1.2);
-      x += width + 0.3 + random() * 1.3;
+    let x = -11;
+    for (let i = 0; x < 30; i += 1) {
+      const columns = 2 + Math.floor(random() * 2);
+      const width = columns * models.MODULE;
+      place(models.house(columns, 2 + Math.floor(random() * 2.4), random, { style: i, burning: i % 3 === 1 ? 0.5 : 0, lit: 0.07 }), x + width / 2, -5.9 - random() * 0.5);
+      x += width + 0.5 + random() * 1.6;
     }
-    x = -16;
-    for (let i = 0; x < 34; i += 1) {
-      const width = 4 + random() * 4;
-      add(models.ruin(width, 6 + Math.floor(random() * 5), random, { color: '#43424a', lit: 0.08, detail: false }), x + width / 2, 0, -13 - random() * 3, { shadow: false });
-      x += width + 0.6 + random() * 2;
+    x = -18;
+    for (let i = 0; x < 38; i += 1) {
+      const columns = 3 + Math.floor(random() * 2);
+      const width = columns * models.MODULE;
+      add(models.house(columns, 3 + Math.floor(random() * 3), random, { style: i + 2, detail: false, lit: 0.05 }).geometry, x + width / 2, 0, -13 - random() * 3, { shadow: false });
+      x += width + 1.4 + random() * 3;
     }
-    for (let i = 0; i < 26; i += 1) add(models.block(3 + random() * 5, 9 + random() ** 2 * 19, random), -26 + i * 3 + random() * 2, 0, -30 - random() * 24, { shadow: false });
+    const far = [];
+    for (let i = 0; i < 24; i += 1) far.push(models.block(2.6 + random() * 4, 6 + random() ** 2 * 12, random).translate(-26 + i * 3.3 + random() * 2, 0, -30 - random() * 24));
+    add(mergeGeometries(far), 0, 0, 0, { shadow: false });
   }
+  add(models.sidewalk(48), 10, 0, -4.55, { shadow: false });
   // Gegenüberliegende Straßenseite und Straßenende, nur hochkant zu sehen
   const opposite = [];
   {
-    let x = -2;
+    let x = -3;
     for (let i = 0; x < 30; i += 1) {
-      const width = 3 + random() * 2.6;
-      opposite.push(add(models.ruin(width, 3 + Math.floor(random() * 4), random, { color: ['#54504a', '#4a4c55', '#5a4a40'][i % 3] }), x + width / 2, 0, 5.7 + random() * 1.2, { turn: Math.PI }));
-      x += width + 0.3 + random() * 1.3;
+      const columns = 2 + Math.floor(random() * 2);
+      const width = columns * models.MODULE;
+      const from = fires.length;
+      opposite.push(place(models.house(columns, 2 + Math.floor(random() * 2.4), random, { style: i + 3, burning: i % 3 === 0 ? 0.5 : 0, lit: 0.07 }), x + width / 2, 6.2 + random() * 0.4, Math.PI));
+      for (const fire of fires.slice(from)) fire.tall = true;
+      x += width + 0.5 + random() * 1.6;
     }
-    for (let i = 0; i < 24; i += 1) opposite.push(add(models.block(3 + random() * 5, 8 + random() ** 2 * 16, random), 36 + random() * 34, 0, -46 + i * 4 + random() * 2, { shadow: false, turn: -Math.PI / 2 }));
+    const far = [];
+    for (let i = 0; i < 20; i += 1) far.push(models.block(2.6 + random() * 4, 6 + random() ** 2 * 13, random).rotateY(-Math.PI / 2).translate(36 + random() * 34, 0, -46 + i * 4.8 + random() * 2));
+    opposite.push(add(mergeGeometries(far), 0, 0, 0, { shadow: false }), add(models.sidewalk(48), 10, 0, 4.75, { shadow: false, turn: Math.PI }));
   }
-  for (const [x, z, turn, tint] of [[5.2, -3.7, 0.3, '#6a3f35'], [9.9, -3.9, -0.4, '#3f5a66'], [14, -3.6, 0.2, '#6b6650'], [2.4, 4.2, 2.9, '#4a4f58']]) add(models.car(tint), x, 0, z, { turn });
-  for (const [x, z] of [[3.1, -3.5], [7.7, -3.6], [12.4, -3.3]]) {
+  for (const [x, z, turn, tint, wreck] of [[5.4, -3.85, 0.18, [1.3, 1.1, 1], true], [10.6, -3.95, -0.25, [0.9, 1.1, 1.3]], [15.4, -3.7, 0.12, [1.4, 1.4, 1.2], true], [2.6, 4.5, 2.95, [1.1, 1.1, 1.1]]]) add(models.car(tint, wreck), x, 0, z, { turn });
+  for (const [x, z] of [[3.2, -3.45], [8.2, -3.55], [12.9, -3.3]]) {
     add(models.barrel(), x, 0, z);
-    fires.push([x, 0.55, z, 0.62]);
+    fires.push([x, 0.48, z, 0.8]);
   }
-  fires.push([5.4, 0.7, -3.7, 0.9], [-6, 3.2, -6.4, 1.5], [12.5, 4.6, -7, 1.7]);
-  for (const [x, lit] of [[1.6, true], [6.6, false], [11.2, true]]) add(models.streetlamp(lit), x, 0, -3.25, { turn: -Math.PI / 2 });
-  for (const [x, z, t] of [[4.2, 3.6, 0.4], [6.4, 3.9, 1.3], [9.2, 3.7, 2.2], [-4.2, 3.4, 0.8]]) add(models.hedgehog(), x, 0, z, { turn: t });
+  fires.push([5.75, 0.5, -3.75, 1.5], [15.2, 0.6, -3.6, 1.3]);
+  for (const [x, lit] of [[1.6, true], [7.0, false], [11.8, true]]) add(models.streetlamp(lit), x, 0, -3.35, { turn: -Math.PI / 2 });
+  for (const [x, z, t] of [[4.2, 3.7, 0.4], [6.4, 4.0, 1.3], [9.2, 3.8, 2.2], [-4.2, 3.4, 0.8]]) add(models.hedgehog(), x, 0, z, { turn: t });
+  for (const [x, z, t] of [[7.4, -3.5, 0.15], [12.2, 3.75, 0.3], [-3.4, -3.5, 0]]) add(models.barrier(), x, 0, z, { turn: t });
+  for (const [x, z] of [[1.0, -4.4], [9.4, -4.6], [-4.8, -4.4], [7.8, 4.6]]) add(models.trash(random), x, 0.04, z);
   {
-    const stones = 70;
+    const stones = 150;
     const mesh = new InstancedMesh(models.rubble(), solid, stones);
     for (let i = 0; i < stones; i += 1) {
-      const s = 0.06 + random() ** 3 * 0.42;
-      const side = random() < 0.45 ? 3.4 + random() * 1.4 : -3.2 - random() * 1.6;
-      mesh.setMatrixAt(i, m4.compose(v.set(-5 + random() * 23, s * 0.25, side), q.setFromAxisAngle(models.UP, random() * 6), v2.set(s, s * 0.8, s)));
-      mesh.setColorAt(i, c.set('#5b5753').multiplyScalar(0.7 + random() * 0.5));
+      const s = 0.03 + random() ** 4 * 0.4;
+      const side = random() < 0.3 ? (random() - 0.5) * 5.6 : random() < 0.5 ? 3.2 + random() * 1.6 : -3.1 - random() * 1.7;
+      const size = Math.abs(side) < 2.8 ? s * 0.35 : s;
+      mesh.setMatrixAt(i, m4.compose(v.set(-5 + random() * 23, size * 0.22, side), q.setFromAxisAngle(models.UP, random() * 6), v2.set(size * 1.2, size * 0.75, size)));
+      mesh.setColorAt(i, c.setScalar(0.6 + random() * 0.6));
     }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -169,7 +211,7 @@ export function createScene(canvas, { calm = false } = {}) {
     const empty = part(scaffolds);
     const plus = new Mesh(plusShape, solid);
     fort.add(plus);
-    return { key: '', empty, plus, group: null, gun: null, model: null, kick: 0, pop: 1, tilt: -0.25, yaw: 0, barrel: 0 };
+    return { key: '', empty, plus, group: null, gun: null, model: null, kick: 0, pop: 1, tilt: -0.25, yaw: 0, barrel: 0, crew: [] };
   });
   const baseLook = { mauer: { level: -1, mesh: null, make: (level) => models.armor(level, view.tall ? WALL_HALF - 0.1 : 1.7) }, draht: { level: 0, mesh: null, make: models.wire }, werkstatt: { level: 0, mesh: null, make: models.workshop } };
   const LAMPS = {
@@ -201,7 +243,9 @@ export function createScene(canvas, { calm = false } = {}) {
     towerMesh.visible = !tall;
     bastionMesh.visible = tall;
     for (const mesh of opposite) mesh.visible = tall;
-    shared.uFar.value.set(tall ? [1, 0, 10, 62] : [0, -1, 3.5, 46]);
+    shared.uFar.value.set(...(tall ? [1, 0, 9, 58] : [0, -1, 4.5, 40]));
+    shared.uInside.value.set(tall ? 0 : 1, GROUND_FLOOR, FLOOR, GROUND_FLOOR + FLOOR * FLOORS + 0.05);
+    for (const fire of fires) fire.off = fire.tall && !tall;
     sky.position.set(tall ? 112 : 12, tall ? 33 : 42, tall ? 4 : -88);
     sky.rotation.y = tall ? -Math.PI / 2 : 0;
     lamps.forEach((lamp, i) => {
@@ -223,26 +267,22 @@ export function createScene(canvas, { calm = false } = {}) {
   }
 
   // --- Horde ---
-  const kinds = Object.fromEntries(ZOMBIES.map(({ id }) => [id, models.ZOMBIE_MODELS[id].map((make) => {
-    const geometry = make();
-    const capacity = id === 'boss' ? 4 : MAX_ALIVE + 60;
-    const mesh = new InstancedMesh(geometry, zombieMaterial, capacity);
-    const anim = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
-    geometry.setAttribute('anim', anim);
-    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    mesh.castShadow = true;
-    mesh.receiveShadow = id === 'boss';
-    mesh.frustumCulled = false;
-    mesh.setColorAt(0, WHITE);
-    scene.add(mesh);
-    return { mesh, anim };
-  })]));
+  const crowds = {};
+  for (const [kind, variants] of Object.entries(BODIES)) {
+    for (const [figure, , gear] of variants) if (!crowds[figure]) crowds[figure] = new Crowd(assets.figures[figure], kind === 'boss' ? 6 : MAX_ALIVE + 60, { gear });
+  }
+  for (const gear of ['soldat', 'soldat-gewehr', 'soldat-scharf', 'soldat-flammen', 'soldat-bau']) crowds[gear] = new Crowd(assets.figures.soldat, 16, { gear });
+  for (const crowd of Object.values(crowds)) scene.add(...crowd.meshes);
   const looks = new Map(); // je Zombie: Blickrichtung und Größe
   const bodies = []; // Gefallene, fliegen und versinken
-  const debris = new InstancedMesh(models.rubble(), solid, 70);
-  debris.frustumCulled = false;
-  debris.setColorAt(0, WHITE);
+  const debris = new InstancedMesh(models.rubble('schutt'), solid, 110);
+  const brass = new InstancedMesh(models.casing(), solid, 90);
+  for (const mesh of [debris, brass]) { mesh.frustumCulled = false; mesh.castShadow = true; mesh.setColorAt(0, WHITE); }
+  scene.add(brass);
   const chunks = [];
+  const shellsOut = []; // ausgeworfene Hülsen
+  const stains = []; // bleibende Spuren am Boden
+  const later = []; // verzögerte Explosionen
   const orbs = new InstancedMesh(models.shell(), solid, 40);
   orbs.frustumCulled = false;
   orbs.setColorAt(0, WHITE);
@@ -255,7 +295,9 @@ export function createScene(canvas, { calm = false } = {}) {
   heli.children[0].castShadow = true;
   heli.scale.setScalar(1.15);
   heli.visible = false;
-  const jet = new Mesh(models.jet(), solid);
+  const jet = new Group();
+  const jetShape = models.jet();
+  for (const [x, z] of [[0, 0], [-2.2, -1.9], [-2.2, 1.9]]) { const one = new Mesh(jetShape, solid); one.position.set(x, 0, z); jet.add(one); }
   jet.visible = false;
   scene.add(heli, jet);
   let heliAt = null;
@@ -264,6 +306,8 @@ export function createScene(canvas, { calm = false } = {}) {
   // --- Tageszeit, blendet weich über ---
   const now = Object.fromEntries(Object.entries(LOOKS.abend).map(([k, value]) => [k, typeof value === 'string' ? color(value) : value]));
   let act = 'abend';
+  let skyNow = 0;
+  const mood = {}; // Farbstimmung fürs fertige Bild
   function light(dt) {
     const goal = LOOKS[act];
     const t = dt === null ? 1 : Math.min(1, dt * 0.9);
@@ -272,18 +316,26 @@ export function createScene(canvas, { calm = false } = {}) {
       else now[k] += (value - now[k]) * t;
     }
     const u = sky.material.uniforms;
-    u.uTop.value.copy(now.top); u.uMiddle.value.copy(now.middle); u.uLow.value.copy(now.low); u.uDisc.value.copy(now.disc); u.uCloud.value.copy(now.cloud); u.uStars.value = now.stars;
+    const index = ACT_IDS.indexOf(act);
+    if (dt === null || (index !== skyNow && u.uMix.value >= 1)) { u.uA.value = assets.skies[dt === null ? index : skyNow]; u.uB.value = assets.skies[index]; u.uMix.value = dt === null ? 1 : 0; skyNow = index; }
+    u.uMix.value = Math.min(1, u.uMix.value + (dt ?? 1) * 0.6);
+    scene.environment = quality.plain ? null : surroundings[index];
+    scene.environmentIntensity = now.env + storm * 1.5;
+    u.uPower.value = now.sky;
     shared.uMist.value.copy(now.mist);
-    shared.uRim.value.copy(now.rim).multiplyScalar(0.7);
+    shared.uRim.value.copy(now.rim).multiplyScalar(0.9);
     shared.uWet.value = now.wet;
+    smokeLight.value.copy(now.haze);
     key.color.copy(now.key);
     key.intensity = now.keyPower + storm * 5;
-    ambient.color.copy(now.sky);
+    ambient.color.copy(now.hemi);
     ambient.groundColor.copy(now.ground);
-    ambient.intensity = now.ambient + storm * 1.5;
+    ambient.intensity = now.ambient + storm * 1.5 + (quality.plain ? now.env * 1.7 : 0);
     u.uFlash.value = storm;
     weather.material.uniforms.uKind.value = goal.weather;
     weather.material.uniforms.uColor.value.copy(now.drops);
+    Object.assign(mood, { shadow: now.shadow, gain: now.gain, exposure: now.exposure });
+    renderer.toneMappingExposure = now.exposure;
   }
   let storm = 0; // Blitz am Himmel
   let nextStorm = 4;
@@ -393,6 +445,7 @@ export function createScene(canvas, { calm = false } = {}) {
   let quality = null;
   let composer = null;
   let bloom = null;
+  let grade = null;
   function setQuality(name) {
     quality = QUALITY[name];
     renderer.shadowMap.enabled = quality.shadows > 0;
@@ -406,12 +459,14 @@ export function createScene(canvas, { calm = false } = {}) {
     composer = null;
     if (quality.bloom) {
       composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: quality.samples }));
-      bloom = new UnrealBloomPass(new Vector2(256, 256), 0.42, 0.4, 0.95);
+      bloom = new UnrealBloomPass(new Vector2(256, 256), 0.26, 0.6, 1.05);
+      grade = new ShaderPass(GRADE);
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(bloom);
-      composer.addPass(new OutputPass());
-    }
-    for (const material of [solid, inside, zombieMaterial, groundMaterial]) material.needsUpdate = true;
+      composer.addPass(grade);
+    } else grade = null;
+    for (const crowd of Object.values(crowds)) crowd.detail(crowd.capacity > 20 || quality.shadows === 0 ? quality.detail : 0);
+    scene.traverse((one) => { if (!one.material?.isMeshStandardMaterial) return; if (quality.plain) one.material.defines.PLAIN = ''; else delete one.material.defines.PLAIN; one.material.needsUpdate = true; });
     resize(view.width, view.height, view.insets);
   }
   function resize(width, height, insets) {
@@ -424,6 +479,7 @@ export function createScene(canvas, { calm = false } = {}) {
       composer.setSize(width, height);
       bloom.setSize(width * ratio * 0.5, height * ratio * 0.5);
     }
+    if (grade) grade.uniforms.uAspect.value = width / height;
     shared.uHeight.value = height * ratio;
     fitCamera();
   }
@@ -437,25 +493,68 @@ export function createScene(canvas, { calm = false } = {}) {
     flash.color.copy(tint);
     flash.intensity = power;
   }
-  function puff(x, y, z, size, strength, life, rise = 0.6) {
-    smoke.add(x, y, z, (Math.random() - 0.5) * 0.4 + 0.15, rise * (0.6 + Math.random() * 0.8), (Math.random() - 0.5) * 0.3, size, WHITE, strength, life);
+  /** Rauchballen. tint: Helligkeit oder Farbe */
+  function puff(x, y, z, size, strength, life, rise = 0.6, tint = 0.9) {
+    sprites.play(SMOKE, x, y, z, size * 1.7, life * 1.35, { vx: (Math.random() - 0.5) * 0.4 + 0.15, vy: rise * (0.6 + Math.random() * 0.6), vz: (Math.random() - 0.5) * 0.3, grow: 1.1, alpha: Math.min(1, strength * 1.3), tint, spin: (Math.random() - 0.5) * 0.5, from: 0.12, drag: 0.4 });
   }
-  function explode(x, y, z, radius, { tint = FIRE, stones = 8 } = {}) {
-    sparks.burst(x, y + 0.2, z, 12 + radius * 10, radius * 2, radius * 0.5, tint, 2, 0.45, 1);
-    sparks.burst(x, y + 0.2, z, 16, radius * 3.6, 0.09, WARM, 3, 0.8, 7);
-    sparks.add(x, y + 0.4, z, 0, 0.3, 0, radius * 2.4, WARM, 1.6, 0.16);
-    for (let i = 0; i < 4 + radius * 3; i += 1) puff(x + (Math.random() - 0.5) * radius, y + 0.3, z + (Math.random() - 0.5) * radius, 0.7 + radius * 0.5, 0.5, 1.6, 1);
-    waves.push({ x, z, age: 0, life: 0.4, radius: radius * 1.25, tint });
-    for (let i = 0; i < stones && chunks.length < 70; i += 1) {
+  let punch = 0; // kurzer Schlag aufs Bild
+  function stain(kind, x, z, radius, life, ember = 0) {
+    if (Math.abs(z) > 5.5) return;
+    if (stains.length > 70) stains.shift();
+    stains.push({ kind, x, z, radius, life, ember, age: 0, seed: Math.random() * 40, wide: kind === OOZE ? 1.25 : 1.1 });
+  }
+  /** Der große Knall: Lichtblitz, Feuerbälle, Staubring, Funkenregen, Trümmer, Rauchsäule, Druckwelle, Brandfleck. */
+  function explode(x, y, z, radius, { tint = FIRE, stones = 8, fireball = 1, dust = 1 } = {}) {
+    const { rich } = quality;
+    const r = radius;
+    sprites.play(FLASH, x, y + r * 0.5, z + 0.3, r * 5.5, 0.13, { power: 1.7, tint: WARM });
+    sprites.play(BOOM, x, y + r * 0.85, z, r * 3.5 * fireball, 1.15 + r * 0.2, { vy: 0.5, grow: 0.35, power: 1.3, tint: 0.36, alpha: view.tall ? 0.8 : 1, spin: (Math.random() - 0.5) * 0.3 });
+    for (let i = 0; i < Math.round((1 + r * 1.6) * rich); i += 1) {
       const a = Math.random() * 6.3;
-      chunks.push({ x, y: y + 0.2, z, vx: Math.cos(a) * radius * 1.8, vy: 3 + Math.random() * 3.5, vz: Math.sin(a) * radius * 1.2, size: 0.05 + Math.random() * 0.13, spin: Math.random() * 9, age: 0 });
+      sprites.play(BOOM, x + Math.cos(a) * r * 0.7, y + r * (0.35 + Math.random() * 0.9), z + Math.sin(a) * r * 0.45, r * (1.5 + Math.random() * 1.1), 0.9 + Math.random() * 0.6, { vx: Math.cos(a) * r * 0.8, vy: 0.6 + Math.random(), grow: 0.4, power: 1.2, tint: 0.32, delay: 0.03 + Math.random() * 0.13 });
     }
-    lightUp(x, y + 0.6, z, tint, 26 * radius);
-    view.shake = Math.min(2, Math.max(view.shake, radius * 0.5));
+    const ring = Math.round((7 + r * 3) * rich * dust);
+    for (let i = 0; i < ring; i += 1) {
+      const a = (i / ring) * 6.283 + Math.random() * 0.4;
+      const speed = r * (2.6 + Math.random() * 1.2);
+      sprites.play(SMOKE, x + Math.cos(a) * r * 0.4, y + 0.22 + r * 0.1, z + Math.sin(a) * r * 0.3, r * (0.8 + Math.random() * 0.5), 0.9 + Math.random() * 0.5, { vx: Math.cos(a) * speed, vy: 0.25, vz: Math.sin(a) * speed * 0.55, grow: 1.7, alpha: view.tall ? 0.3 : 0.45, tint: DUST, spin: (Math.random() - 0.5), from: 0.1, drag: 2.6 });
+    }
+    for (let i = 0; i < Math.round((1 + r) * rich * dust); i += 1) sprites.play(SMOKE, x + (Math.random() - 0.5) * r, y + r * 0.9, z, r * (1.3 + Math.random() * 0.8), 2.0 + Math.random(), { vx: 0.3, vy: 1.6 + Math.random() * 0.9, grow: 1.1, alpha: view.tall ? 0.26 : 0.42, tint: BLACK, spin: (Math.random() - 0.5) * 0.3, delay: 0.25 + Math.random() * 0.3, drag: 0.35 });
+    sparks.burst(x, y + 0.3, z, (22 + r * 26) * rich, r * 5.2, 0.07, WARM, 4.5, 0.95, 8, 0.35);
+    sparks.burst(x, y + 0.3, z, (8 + r * 10) * rich, r * 2.6, 0.12, tint, 3, 1.3, 5, 0.3);
+    waves.push({ x, z, age: 0, life: 0.55, radius: r * 1.9, tint, y: y + 0.4, bend: composer && r > 0.7 ? Math.min(0.012, r * 0.007) : 0 });
+    if (y < 0.5) stain(SCORCH, x, z, r * 1.15, 16, 1);
+    for (let i = 0; i < stones * (0.6 + rich * 0.7) && chunks.length < 110; i += 1) {
+      const a = Math.random() * 6.3;
+      const far = 0.5 + Math.random();
+      chunks.push({ x, y: y + 0.2, z, vx: Math.cos(a) * r * 2.4 * far, vy: 3 + Math.random() * 4.5, vz: Math.sin(a) * r * 1.5 * far, size: 0.04 + Math.random() ** 2 * 0.2, spin: 3 + Math.random() * 9, age: 0, hot: i % 3 === 0 });
+    }
+    lightUp(x, y + 0.9, z, tint, 60 * r);
+    punch = Math.min(1, punch + r * 0.4);
+    view.shake = Math.min(2.2, Math.max(view.shake, r * 0.62));
+  }
+  const blastLater = (delay, ...args) => later.push({ at: clock + delay, args });
+  /** Mündungsfeuer mit Funken, Rauch und Hülse. */
+  function muzzleFlash(from, size, eject) {
+    sprites.play(FLASH, from.x + size * 0.15, from.y, from.z + 0.05, size, 0.055, { power: 2.4, tint: WARM });
+    if (Math.random() < 0.5 * quality.rich) sprites.play(SMOKE, from.x + 0.1, from.y, from.z, size * 0.5, 0.7, { vx: 0.9, vy: 0.3, grow: 1.6, alpha: 0.3, tint: 1, from: 0.2 });
+    for (let i = 0; i < 2; i += 1) sparks.add(from.x, from.y, from.z, 3 + Math.random() * 4, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0.045, WARM, 3, 0.12);
+    if (eject && shellsOut.length < 90) shellsOut.push({ x: from.x - 0.42, y: from.y + 0.02, z: from.z + 0.04, vx: -0.4 - Math.random() * 0.5, vy: 1.3 + Math.random() * 0.8, vz: 0.9 + Math.random() * 0.8, spin: 9 + Math.random() * 14, age: 0, floor: from.y - 0.7 });
+  }
+  /** Getroffener Körper: dunkler Sprühnebel statt Blut. */
+  function splash(x, y, z, size) {
+    sprites.play(SMOKE, x, y, z, size, 0.42, { vx: 0.9, vy: 0.3, grow: 1.4, alpha: 0.75, tint: GORE, spin: 1, from: 0.05 });
   }
 
   function muzzle(slot, index = 0) {
     const f = floors[slot];
+    if (!f.gun) {
+      const shooters = f.crew.filter((one) => one.shoots);
+      const one = shooters[index % shooters.length];
+      if (!one) return v.set(0, slotAt(slot).y + 0.8, slotAt(slot).z);
+      const r = models.RIFLE_AT(assets.figures.soldat);
+      return one.crowd.pointAt(one.row, BONE.chest, [r.x, r.y, r.z + (one.long ? 0.62 : 0.52)], v).applyMatrix4(one.matrix);
+    }
     const points = f.model.muzzles;
     const [mx, my, mz] = points[index % points.length];
     f.gun.updateWorldMatrix(true, false);
@@ -473,30 +572,39 @@ export function createScene(canvas, { calm = false } = {}) {
         f.barrel += 1;
         const from = muzzle(event.slot, f.barrel).clone();
         if (event.kind === 'flammen') {
-          for (let i = 0; i < 9; i += 1) {
-            const far = event.x * (0.35 + Math.random() * 0.75);
-            const life = 0.42 + Math.random() * 0.25;
-            sparks.add(from.x, from.y, from.z, (far - from.x) / life, (0.1 - from.y) / life, (z + (Math.random() - 0.5) * 1.3 - from.z) / life, 0.42 + Math.random() * 0.35, FIRE, 1.25, life);
+          // Strahl aus wachsenden Flammenballen, die über die Straße rollen
+          for (let i = 0; i < 7; i += 1) {
+            const far = event.x * (0.55 + Math.random() * 0.5);
+            const life = 0.55 + Math.random() * 0.3;
+            sprites.play(BOOM, from.x, from.y, from.z, 0.42 + Math.random() * 0.3, life * 1.5, { vx: (far - from.x) / life * 1.1, vy: (0.35 - from.y) / life, vz: (z + (Math.random() - 0.5) * 1.3 - from.z) / life, grow: 3.4, power: 1.5, tint: 0.4, alpha: 0.85, delay: i * 0.02, spin: 2, from: 0.06, drag: 0.35 });
           }
-          lightUp(1.4, 1, z, FIRE, 9);
+          sprites.flame(event.x * 0.8, 0, z, 1.1, 1.2, event.slot);
+          for (let i = 0; i < 4; i += 1) sparks.add(from.x, from.y, from.z, 5 + Math.random() * 4, -1.5 + Math.random() * 2, (Math.random() - 0.5) * 2, 0.05, WARM, 3, 0.5, 6, 0.3);
+          if (Math.random() < 0.25) stain(SCORCH, event.x * (0.6 + Math.random() * 0.4), z, 0.6, 8, 1);
+          lightUp(1.8, 0.9, z, FIRE, 26);
           break;
         }
         const big = event.kind === 'moerser' || event.kind === 'rakete';
-        const punch = event.kind === 'scharf' ? 1.7 : big ? 2.2 : 1;
-        sparks.add(from.x + 0.08, from.y, from.z + 0.05, 1, 0, 0, 0.42 * punch, WARM, 2.4, 0.06 * Math.max(1, punch));
-        if (big) for (let i = 0; i < 5; i += 1) puff(from.x - (event.kind === 'rakete' ? 0.9 : 0), from.y, from.z, 0.5, 0.45, 1);
+        const force = event.kind === 'scharf' ? 1.8 : big ? 2.4 : 1;
+        muzzleFlash(from, (event.kind === 'mg' ? 0.75 : 0.55) * force * (view.tall ? 0.8 : 1), !big);
+        if (big) for (let i = 0; i < 5; i += 1) puff(from.x - (event.kind === 'rakete' ? 1.1 : 0) + (Math.random() - 0.5) * 0.4, from.y, from.z, 0.42, 0.42, 0.6);
         else {
-          tracers.push({ a: from, b: new Vector3(x, 0.45 + Math.random() * 0.4, z), age: 0, life: event.kind === 'scharf' ? 0.16 : 0.055, width: event.kind === 'scharf' ? 0.028 : 0.014, strength: event.kind === 'scharf' ? 2.6 : 1.5 });
-          if (event.miss) puff(x, 0.1, z, 0.25, 0.3, 0.5, 0.5);
-          else sparks.burst(x, 0.6, z, 2, 1.4, 0.09, OOZE, 0.9, 0.3, 5);
+          tracers.push({ a: from, b: new Vector3(x, 0.45 + Math.random() * 0.4, z), age: 0, life: event.kind === 'scharf' ? 0.16 : 0.055, width: event.kind === 'scharf' ? 0.022 : 0.011, strength: event.kind === 'scharf' ? 2.4 : 1.7 });
+          if (event.miss) { puff(x, 0.12, z, 0.26, 0.6, 0.6, 0.6, DUST); sparks.burst(x, 0.05, z, 3, 2.4, 0.035, WARM, 3, 0.25, 7); }
+          else splash(x + 0.05, 0.6 + Math.random() * 0.3, z, 0.3 + Math.random() * 0.2);
         }
-        lightUp(from.x + 0.3, from.y, from.z, WARM, 5 * punch);
+        lightUp(from.x + 0.3, from.y, from.z, WARM, 6 * force);
         break;
       }
       case 'death': fall(event); break;
-      case 'blast': explode(x, 0, z, event.radius, { stones: event.look === 'bombe' ? 10 : 6 }); break;
+      case 'blast':
+        explode(x, 0, z, event.radius * (event.look === 'bombe' ? 1.25 : 1), { stones: event.look === 'bombe' ? 16 : 8 });
+        if (event.look === 'bombe') { blastLater(0.09, x - 0.8, 0.4, z + 0.5, event.radius * 0.6, { stones: 4 }); blastLater(0.17, x + 0.9, 0.7, z - 0.4, event.radius * 0.7, { stones: 4 }); }
+        break;
       case 'napalm':
-        for (let i = -2; i <= 2; i += 1) explode(event.x + i * event.width * 0.42, 0, i % 2 ? 0.9 : -0.9, 0.9, { stones: 0 });
+        // Feuerwalze: rollt quer über die Straße
+        for (let i = -3; i <= 3; i += 1) blastLater(0.05 + (i + 3) * 0.055, event.x + i * event.width * 0.33, 0.1, i % 2 ? 1.0 : -0.9, 1.25 + Math.random() * 0.3, { stones: 1, fireball: 1.35, dust: 0 });
+        for (let i = 0; i < 9; i += 1) stain(SCORCH, event.x + (Math.random() - 0.5) * event.width * 2, (Math.random() - 0.5) * 4, 1.2, 22, 1);
         break;
       case 'special':
         if (event.id === 'heli') heliAt = { x: -9, y: 9.5, age: 0 };
@@ -504,32 +612,34 @@ export function createScene(canvas, { calm = false } = {}) {
         break;
       case 'heliShot': {
         const from = v.set(heli.position.x + 0.7, heli.position.y - 0.45, heli.position.z + 0.6).clone();
-        tracers.push({ a: from, b: new Vector3(x, 0.4, z), age: 0, life: 0.06, width: 0.02, strength: 2 });
-        sparks.add(from.x, from.y, from.z, 0, 0, 0, 0.5, WARM, 2.2, 0.06);
-        sparks.burst(x, 0.3, z, 3, 1.8, 0.09, WARM, 1.6, 0.3, 5);
+        tracers.push({ a: from, b: new Vector3(x, 0.4, z), age: 0, life: 0.06, width: 0.013, strength: 1.9 });
+        sprites.play(FLASH, from.x, from.y, from.z, 0.8, 0.06, { power: 2.4, tint: WARM });
+        sparks.burst(x, 0.15, z, 5, 3, 0.04, WARM, 3.5, 0.35, 7, 0.3);
+        puff(x, 0.15, z, 0.35, 0.6, 0.7, 0.8, DUST);
+        lightUp(from.x, from.y, from.z, WARM, 9);
         break;
       }
       case 'boss':
         view.shake = 1.4;
         break;
       case 'bite':
-        sparks.burst(0.35, 0.5 + Math.random() * 0.6, z, event.big ? 9 : 2, 1.5, 0.08, WARM, 1.6, 0.3, 5);
-        if (event.big) { view.shake = Math.max(view.shake, 0.7); puff(0.3, 0.6, z, 0.7, 0.45, 1); }
+        sparks.burst(0.35, 0.5 + Math.random() * 0.6, z, event.big ? 14 : 3, 1.9, 0.045, WARM, 2.6, 0.3, 6);
+        if (event.big) { view.shake = Math.max(view.shake, 0.7); puff(0.3, 0.6, z, 0.9, 0.7, 1.2, 0.6, DUST); }
         break;
       case 'splat': sparks.burst(0.2, 1, z, 9, 1.6, 0.13, ACID, 1.3, 0.5, 5); break;
       case 'build': {
         syncFloors(run);
         floors[event.slot].pop = 0;
         const at = slotAt(event.slot);
-        sparks.burst(-1, at.y + 0.6, at.z + (view.tall ? 0 : 1.2), 26, 2.2, 0.11, WARM, 2, 0.6, 4);
+        sparks.burst(-1, at.y + 0.6, at.z + (view.tall ? 0 : 1.2), 34, 2.6, 0.05, WARM, 3, 0.7, 5, 0.3);
         break;
       }
       case 'sell':
         for (let i = 0; i < 6; i += 1) puff(-1.3 + Math.random(), slotAt(event.slot).y + 0.5, slotAt(event.slot).z + (view.tall ? 0 : 1), 0.8, 0.4, 1);
         break;
       case 'base':
-        if (event.id === 'mauer' || event.id === 'draht') sparks.burst(event.id === 'mauer' ? 0.3 : 1.2, 0.6, 1, 26, 2, 0.11, WARM, 2, 0.6, 4);
-        else sparks.burst(-1.3, event.id === 'licht' ? lamps[0].y : 0.6, 1.3, 26, 2, 0.11, WARM, 2, 0.6, 4);
+        if (event.id === 'mauer' || event.id === 'draht') sparks.burst(event.id === 'mauer' ? 0.3 : 1.2, 0.6, 1, 34, 2.6, 0.05, WARM, 3, 0.7, 5, 0.3);
+        else sparks.burst(-1.3, event.id === 'licht' ? lamps[0].y : 0.6, 1.3, 34, 2.6, 0.05, WARM, 3, 0.7, 5, 0.3);
         break;
       case 'lost':
         collapse = 0.001;
@@ -547,20 +657,22 @@ export function createScene(canvas, { calm = false } = {}) {
   function fall({ zombie, cause, from }) {
     const look = looks.get(zombie.id);
     looks.delete(zombie.id);
-    if (bodies.length > 90) bodies.shift();
+    if (bodies.length > 100) bodies.shift();
     const boss = zombie.type.boss;
-    const b = { kind: zombie.kind, variant: zombie.id, x: zombie.x, y: 0, z: zombie.y, yaw: look?.yaw ?? -Math.PI / 2, size: look?.size ?? 1, tint: look?.tint ?? 1, phase: zombie.moved * 9, lean: 0, spin: 3.4 + Math.random() * 2, vx: 0.5 + Math.random() * 0.8, vy: 0, vz: 0, age: 0, burnt: cause === 'fire' ? 0.5 : 0, boss };
+    const b = { ...(look ?? lookOf(zombie)), clip: zombie.kind === 'kriecher' ? 'kriechen' : zombie.id % 5 < 3 ? 'rueckwaerts' : 'vorwaerts', x: zombie.x, y: 0, z: zombie.y, lean: 0, spin: 0, vx: 0.35 + Math.random() * 0.5, vy: 0, vz: 0, age: 0, heat: cause === 'fire' ? 0.95 : cause === 'blast' ? 0.5 : 0, boss, pace: boss ? 0.42 : 1 + Math.random() * 0.5, frozen: ZOMBIE_ROWS.kriechen.start + (zombie.moved * 1.7 % 1) * 23 };
     if (cause === 'blast' && from && !boss) {
       const dx = zombie.x - from.x;
       const dz = zombie.y - from.y;
       const d = Math.hypot(dx, dz) || 0.5;
-      Object.assign(b, { vx: (dx / d) * 3 + (Math.random() - 0.5), vy: 3.5 + Math.random() * 3.5, vz: (dz / d) * 1.6, spin: 6 + Math.random() * 6 });
+      Object.assign(b, { clip: 'wirbeln', vx: (dx / d) * 3.4 + (Math.random() - 0.5), vy: 4 + Math.random() * 4.5, vz: (dz / d) * 1.8, spin: (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 7) });
     }
     bodies.push(b);
-    sparks.burst(zombie.x, TALL[zombie.kind] * 0.55, zombie.y, boss ? 60 : 5, boss ? 3 : 1.7, boss ? 0.22 : 0.11, OOZE, 0.8, 0.5, 6);
+    splash(zombie.x, TALL[zombie.kind] * 0.5, zombie.y, boss ? 3 : 0.75);
+    if (Math.random() < 0.55 || boss) stain(OOZE, zombie.x + 0.25, zombie.y, boss ? 1.9 : 0.24 + Math.random() * 0.26, 14);
     if (boss) {
       view.shake = 1.8;
-      explode(zombie.x, 0.6, zombie.y, 1.6);
+      explode(zombie.x, 0.6, zombie.y, 1.9, { stones: 16 });
+      for (let i = 1; i < 6; i += 1) blastLater(i * 0.22, zombie.x + (Math.random() - 0.5) * 2, 0.3 + Math.random() * 1.6, zombie.y + (Math.random() - 0.5) * 1.5, 0.7 + Math.random() * 0.5, { stones: 4 });
     }
   }
 
@@ -575,7 +687,7 @@ export function createScene(canvas, { calm = false } = {}) {
         fort.remove(f.group);
         f.room?.dispose();
       }
-      Object.assign(f, { group: null, gun: null, model: null });
+      Object.assign(f, { group: null, gun: null, model: null, crew: [] });
       f.empty.visible = !gun;
       if (!gun) return;
       const model = models.weaponModel(gun.kind, gun.level);
@@ -594,9 +706,12 @@ export function createScene(canvas, { calm = false } = {}) {
       };
       mesh(f.room);
       mesh(model.base);
-      const arm = mesh(model.gun);
-      arm.position.set(...model.pivot);
-      arm.rotation.order = 'YZX';
+      const arm = model.gun ? mesh(model.gun) : null;
+      if (arm) {
+        arm.position.set(...model.pivot);
+        arm.rotation.order = 'YZX';
+      }
+      f.crew = model.crew.map((one) => ({ ...one, crowd: crowds[one.gear], matrix: new Matrix4(), row: SOLDIER_ROWS[one.clip].start }));
       fort.add(group);
       Object.assign(f, { group, gun: arm, model });
     });
@@ -617,8 +732,33 @@ export function createScene(canvas, { calm = false } = {}) {
     }
   }
 
+  /** Eine Soldatin oder ein Soldat an ihrem Platz auf der Festung. */
+  function drawMan(one, at, scale, row, yaw, back = 0) {
+    one.row = row;
+    one.matrix.compose(v3.set(at.x + (one.x - back) * scale, at.y + one.y * scale, at.z + one.z * scale), q.setFromAxisAngle(models.UP, Math.PI / 2 + yaw), v2.setScalar(scale)).premultiply(fort.matrixWorld);
+    one.crowd.put(one.matrix, WHITE, row);
+  }
+  function drawCrew(f, slot, gun) {
+    const at = slotAt(slot);
+    const shooters = f.crew.filter((one) => one.shoots).length;
+    f.crew.forEach((one, i) => {
+      const { start, length } = SOLDIER_ROWS[one.clip];
+      const aims = one.shoots || one.mans;
+      const pitch = MathUtils.clamp(f.tilt + Math.sin(clock * 1.3 + i * 2 + slot) * 0.012, PITCH_LOW, PITCH_HIGH);
+      const share = aims ? (pitch - PITCH_LOW) / (PITCH_HIGH - PITCH_LOW) : (clock * (one.clip === 'arbeiten' ? 0.45 : 0.16) + i * 0.37 + slot * 0.21) % 1;
+      const kicked = one.shoots ? (f.barrel % shooters === i % shooters ? f.kick : 0) : one.mans ? f.kick * 0.4 : 0;
+      drawMan(one, at, at.scale * 0.98, start + share * (length - 0.01), (aims ? f.yaw : 0) + one.turn, kicked * (gun.kind === 'scharf' ? 0.09 : 0.035));
+    });
+  }
+  const crew = Array.from({ length: 2 }, () => ({ crowd: crowds['soldat-bau'], matrix: new Matrix4() }));
+
   function drawFort(run, dt, ui) {
     syncFloors(run);
+    fort.updateMatrixWorld();
+    if (!collapse) {
+      const at = view.tall ? { x: -0.9, y: 0, z: 2.3 } : { x: -0.1, y: 0, z: 0.25 };
+      models.workers(run.base.werkstatt).forEach((one, i) => drawMan(Object.assign(crew[i], one), at, view.tall ? 0.8 : 0.86, SOLDIER_ROWS.arbeiten.start + ((clock * 0.5 + i * 0.4) % 1) * 31.9, one.turn));
+    }
     // Jede Waffe schwenkt auf ihr Ziel
     let nearest = null;
     let strongest = null;
@@ -642,7 +782,7 @@ export function createScene(canvas, { calm = false } = {}) {
           : out.set(a, e, 1.5));
         for (const [from, to] of [[[l, b], [r, b]], [[r, b], [r, t]], [[r, t], [l, t]], [[l, t], [l, b]]]) beams.line(corner(from, v), corner(to, v2), 0.035, MARK, pulse);
       }
-      if (!gun || !f.gun) return;
+      if (!gun || !f.model) return;
       f.kick = Math.max(0, f.kick - dt * 9);
       f.pop = Math.min(1, f.pop + dt * 2.6);
       const p = f.pop;
@@ -659,9 +799,11 @@ export function createScene(canvas, { calm = false } = {}) {
       if (view.tall && target && run.phase === 'wave') turn = MathUtils.clamp(-Math.atan2(target.y - slotAt(slot).z, target.x + 0.8), -0.8, 0.8);
       f.tilt += (goal - f.tilt) * Math.min(1, dt * 7);
       f.yaw += (turn - f.yaw) * Math.min(1, dt * 7);
+      drawCrew(f, slot, gun);
+      if (!f.gun) return;
       f.gun.rotation.z = f.tilt;
       f.gun.rotation.y = f.yaw;
-      const back = f.kick * (gun.kind === 'moerser' ? 0.12 : gun.kind === 'scharf' ? 0.12 : 0.05);
+      const back = f.kick * (gun.kind === 'moerser' ? 0.12 : gun.kind === 'flammen' ? 0.01 : 0.05);
       f.gun.position.set(f.model.pivot[0] - Math.cos(f.tilt) * back, f.model.pivot[1] - Math.sin(f.tilt) * back, 0);
     });
 
@@ -672,7 +814,7 @@ export function createScene(canvas, { calm = false } = {}) {
       const on = i < Math.min(3, shining) && !collapse;
       lamp.head.visible = i < Math.min(3, shining);
       lamp.cone.visible = on;
-      if (!on) { spots[i * 4 + 3] = 0; return; }
+      if (!on) { spots[i].w = 0; return; }
       const goal = nearest ? Math.min(9.5, nearest.x + 1.3 + i * 2.6) : 5.4 + i * 1.6 + Math.sin(clock * (0.35 + i * 0.13) + i * 2) * 3;
       lamp.aim += (goal - lamp.aim) * Math.min(1, dt * 1.4);
       const gz = Math.sin(clock * 0.5 + i * 2) * 0.6;
@@ -683,18 +825,18 @@ export function createScene(canvas, { calm = false } = {}) {
       lamp.head.quaternion.setFromUnitVectors(X, v);
       lamp.cone.quaternion.setFromUnitVectors(v2.set(0, -1, 0), v);
       lamp.cone.scale.set(radius, length, radius);
-      lamp.cone.material.uniforms.uPower.value = 0.13;
-      spots.set([lamp.aim, gz, radius * 1.35, 1.5], i * 4);
+      lamp.cone.material.uniforms.uPower.value = act === 'nacht' ? 0.11 : 0.085;
+      spots[i].set(lamp.aim, gz, radius * 1.4, 1.35);
     });
 
     const health = run.wall / game.wallMax(run);
-    if (run.base.werkstatt && Math.random() < dt * 3 && !collapse) sparks.burst(-1.6, 0.62, -0.5, 6, 1.1, 0.06, BLUE, 2.4, 0.3, 5);
-    if (health < 0.65 && Math.random() < dt * (1 - health) * 9) puff(...fortSpot(Math.random() * 0.6, Math.random() * 0.3), 0.9, 0.5, 2.2, 1.2);
-    if (health < 0.45) flames.add(0.1, 0.5, 1.3, 0.75, facing, FIRE, 1, 0.3);
+    if (run.base.werkstatt && Math.random() < dt * 3 && !collapse) { sparks.burst(-1.6, 0.62, -0.5, 10, 1.6, 0.03, BLUE, 5, 0.35, 6, 0.3); sprites.play(FLASH, -1.6, 0.62, -0.4, 0.5, 0.08, { power: 2, tint: BLUE }); }
+    if (health < 0.65 && Math.random() < dt * (1 - health) * 9) puff(...fortSpot(Math.random() * 0.6, Math.random() * 0.3), 1, 0.7, 2.4, 1.2, BLACK);
+    if (health < 0.45) sprites.flame(0.1, 0.5, 1.3, 0.75, 1, 0.3);
     if (health < 0.25) {
       const [one, two] = view.tall ? [[-0.6, WALL_TOP + 0.6, WALL_HALF + 0.3], [0.2, 0.9, -2.2]] : [[-1.6, floorY(0) + 0.1, 1.5], [-0.3, floorY(1) + 0.1, 1.5]];
-      flames.add(...one, 0.9, facing, FIRE, 1, 0.7);
-      flames.add(...two, 0.7, facing, FIRE, 1, 0.5);
+      sprites.flame(...one, 0.9, 1, 0.7);
+      sprites.flame(...two, 0.7, 1, 0.5);
     }
     lampLight.intensity = collapse ? 0 : 8 + Math.sin(clock * 17) * 0.3;
 
@@ -713,27 +855,36 @@ export function createScene(canvas, { calm = false } = {}) {
   }
 
   // --- Horde zeichnen ---
-  function put(kind, variant, x, y, z, yaw, lean, size, tint, a, b2, c2, d) {
-    const variants = kinds[kind];
-    const { mesh, anim } = variants[variant % variants.length];
-    const i = mesh.count;
-    if (i >= anim.count) return;
-    q.setFromAxisAngle(models.UP, yaw);
+  function lookOf(zombie) {
+    const variants = BODIES[zombie.kind];
+    const [figure, clip, , big = 1] = variants[zombie.id % variants.length];
+    const r = ((zombie.id * 7919) % 101) / 101;
+    const shade = 0.72 + (((zombie.id * 31) % 17) / 17) * 0.5;
+    const warm = ((zombie.id * 13) % 7) / 7 - 0.5;
+    return { figure, clip, yaw: -Math.PI / 2, size: ZOMBIE_SCALE * big * (zombie.type.boss ? 1 : 0.93 + r * 0.14), tint: new Color(shade * (1 + warm * 0.16), shade, shade * (1 - warm * 0.16)), bite: 0, burn: 0, offset: r };
+  }
+  const tinted = new Color();
+  /** lean dreht den Körper um seine Mitte, für alles, was durch die Luft fliegt */
+  function put(look, x, y, z, row, { lean = 0, other = 0, share = 0, hit = 0, heat = 0, dim = 1 } = {}) {
+    const { size } = look;
+    q.setFromAxisAngle(models.UP, look.yaw);
     if (lean) q.multiply(q2.setFromAxisAngle(X, -lean));
-    mesh.setMatrixAt(i, m4.compose(v3.set(x, y, z), q, v2.set(size, size, size)));
-    mesh.setColorAt(i, c.setScalar(tint));
-    anim.setXYZW(i, a, b2, c2, d);
-    mesh.count = i + 1;
+    m4.compose(v3.set(x, y, z), q, v2.setScalar(size));
+    if (lean) {
+      const half = 0.5 * size;
+      v2.set(0, -half, 0).applyQuaternion(q);
+      m4.setPosition(x + v2.x, y + half + v2.y, z + v2.z);
+    }
+    crowds[look.figure].put(m4, tinted.copy(look.tint).multiplyScalar(dim), row, other, share, hit, heat);
   }
 
   function drawHorde(run, alpha, dt) {
-    for (const variants of Object.values(kinds)) for (const { mesh } of variants) mesh.count = 0;
-    for (const zombie of run.zombies) {
+        for (const zombie of run.zombies) {
       const { type } = zombie;
       let look = looks.get(zombie.id);
       if (!look) {
-        const r = ((zombie.id * 7919) % 101) / 101;
-        looks.set(zombie.id, look = { yaw: -Math.PI / 2, size: ZOMBIE_SCALE * (type.boss ? 1 : 0.9 + r * 0.2), tint: 0.78 + (((zombie.id * 31) % 17) / 17) * 0.5, bite: 0, burn: 0 });
+        look = lookOf(zombie);
+        looks.set(zombie.id, look);
       }
       const x = zombie.px + (zombie.x - zombie.px) * alpha;
       const z = zombie.py + (zombie.y - zombie.py) * alpha;
@@ -741,40 +892,53 @@ export function createScene(canvas, { calm = false } = {}) {
       look.yaw += (want - look.yaw) * Math.min(1, dt * 5);
       look.bite += ((zombie.attacking ? 1 : 0) - look.bite) * Math.min(1, dt * 7);
       look.burn += ((zombie.burnFor > 0 ? 1 : 0) - look.burn) * Math.min(1, dt * 5);
-      const stride = zombie.moved * (type.boss ? 3.4 : zombie.kind === 'laeufer' ? 7 : zombie.kind === 'brocken' ? 6 : 9.5);
-      const hop = Math.abs(Math.sin(stride)) * (type.boss ? 0.05 : 0.035);
-      put(zombie.kind, zombie.id, x, hop, z, look.yaw, zombie.hit > 0 ? 0.13 : 0, look.size, look.tint, stride, look.bite, zombie.hit > 0 ? (type.boss ? 0.08 : 0.16) : 0, look.burn * 0.22);
-      if (look.burn > 0.3 && zombie.id % 2 === 0) flames.add(x, 0.25, z + 0.1, type.boss ? 1.4 : 0.55, facing, FIRE, 0.9, zombie.id % 7);
+      const gait = ZOMBIE_ROWS[look.clip];
+      const crawls = zombie.kind === 'kriecher';
+      const step = (zombie.moved / (STEP_LENGTH[look.clip] * look.size) + look.offset + (crawls ? look.bite * clock : 0)) % 1;
+      const bite = ZOMBIE_ROWS.beissen;
+      put(look, x, 0, z, gait.start + step * (gait.length - 0.01), {
+        other: bite.start + ((clock * (type.boss ? 0.6 : 1.25) + look.offset) % 1) * bite.length, share: crawls ? 0 : look.bite,
+        hit: zombie.hit > 0 ? (type.boss ? 0.1 : 0.22) : 0, heat: look.burn * 0.62, lean: zombie.hit > 0 && !type.boss ? 0.07 : 0,
+      });
+      marks.add(SHADE, x + (crawls ? 0.2 : 0), z, 0.3 * look.size, quality.shadows ? 0.55 : 1, 0, 0, crawls ? 2 : 1.2);
+      if (look.burn > 0.3 && zombie.id % 2 === 0) sprites.flame(x, 0.15, z + 0.1, type.boss ? 2 : 0.95, 1.1, zombie.id % 7);
       const tough = type.boss || type.value > 2;
       if (tough && (zombie.hp < zombie.max || type.boss)) {
         const ratio = Math.max(0, zombie.hp / zombie.max);
         bars.add(x, TALL[zombie.kind] * look.size + 0.2, z, type.boss ? 1.7 : 0.6, type.boss ? 0.16 : 0.085, ratio, facing, c.setRGB(0.95, 0.06 + ratio * 0.2, 0.08));
       }
-      if (zombie.kind === 'speier' && Math.random() < dt * 4) sparks.add(x - 0.2, 0.9, z + 0.1, -0.2, 0.2, 0, 0.12, ACID, 0.8, 0.6);
+      if (zombie.kind === 'speier' && Math.random() < dt * 4) sparks.add(x - 0.2, 0.95, z + 0.1, -0.3, 0.1, 0, 0.05, ACID, 1.1, 0.5, 5);
     }
     for (let i = bodies.length - 1; i >= 0; i -= 1) {
       const b = bodies[i];
       b.age += dt;
-      if (b.age > (b.boss ? 6 : 3.6)) { bodies.splice(i, 1); continue; }
+      const stay = b.boss ? 7 : 5.5 * quality.rich + 1;
+      if (b.age > stay) { bodies.splice(i, 1); continue; }
       const flying = b.y > 0.001 || b.vy > 0;
+      let row;
       if (flying) {
         b.vy -= 11 * dt;
         b.y += b.vy * dt;
         b.lean += b.spin * dt;
-        if (b.y <= 0) { b.y = 0; b.vy = 0; b.lean = Math.PI / 2; b.vx *= 0.2; b.vz = 0; }
-      } else b.lean = Math.min(Math.PI / 2, b.lean + b.spin * dt * (b.boss ? 0.25 : 1));
-      if (flying || b.lean < 1.5) { b.x = Math.max(0.3, b.x + b.vx * dt); b.z += b.vz * dt; }
-      const sink = Math.max(0, b.age - (b.boss ? 4.4 : 2.3)) * 0.35;
-      put(b.kind, b.variant, b.x, b.y + Math.sin(Math.min(b.lean, 1.57)) * 0.1 * b.size - sink, b.z, b.yaw, b.lean, b.size, b.tint * (b.burnt ? 0.35 : 0.75), b.phase, 0, 0, b.burnt * Math.max(0, 1 - b.age));
-    }
-    for (const variants of Object.values(kinds)) {
-      for (const { mesh, anim } of variants) {
-        mesh.visible = mesh.count > 0;
-        if (!mesh.visible) continue;
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.instanceColor.needsUpdate = true;
-        anim.needsUpdate = true;
+        const wild = ZOMBIE_ROWS.wirbeln;
+        row = wild.start + ((b.age * 1.6) % 1) * (wild.length - 0.01);
+        if (Math.random() < dt * 14 * quality.rich && b.heat > 0.3) puff(b.x, b.y + 0.4, b.z, 0.25, 0.5, 0.7, 0.2, BLACK);
+        if (b.y <= 0) {
+          Object.assign(b, { y: 0, vy: 0, lean: 0, clip: Math.sin(b.lean) > 0 ? 'rueckwaerts' : 'vorwaerts', since: b.age - 0.86, pace: 1, vx: b.vx * 0.25, vz: 0 });
+          puff(b.x, 0.1, b.z, 0.5, 0.6, 0.8, 0.3, DUST);
+        }
       }
+      const fallen = b.since ?? 0;
+      const t = Math.min(1, (b.age - fallen) * b.pace * 1.05);
+      if (!flying) {
+        const clip = ZOMBIE_ROWS[b.clip];
+        row = b.clip === 'kriechen' ? b.frozen : clip.start + t * (clip.length - 0.01);
+      }
+      if (flying || t < 0.8) { b.x = Math.max(0.3, b.x + b.vx * dt); b.z += b.vz * dt; }
+      const sink = Math.max(0, b.age - stay + 1.3) * 0.3;
+      put(b, b.x, b.y - sink, b.z, row, { lean: flying ? b.lean : 0, heat: b.heat, dim: b.heat ? 0.7 : 0.85 });
+      if (b.heat > 0.8 && b.age < 2.5 && i % 2 === 0) sprites.flame(b.x + 0.2, 0, b.z, 0.7 * (1 - b.age / 2.6), 1, i);
+      if (!flying) marks.add(SHADE, b.x + 0.2, b.z, 0.34 * b.size, 0.6 * Math.min(1, (stay - b.age)), 0, 0, 1 + t);
     }
   }
 
@@ -792,14 +956,14 @@ export function createScene(canvas, { calm = false } = {}) {
           orbs.setColorAt(orbCount, ACID);
           orbCount += 1;
         }
-        if (Math.random() < dt * 30) sparks.add(v.x, v.y, v.z, 0, 0, 0, 0.14, ACID, 0.9, 0.3);
+        if (Math.random() < dt * 30) sparks.add(v.x, v.y, v.z, 0.5, 0, 0, 0.09, ACID, 1.2, 0.35, 4);
       } else if (shell.kind === 'bombe' || shell.kind === 'napalm') {
         v.set(shell.tx - (1 - u) * 5, 10.5 * (1 - u * u), shell.ty);
         if (bombCount < 12) {
           bombs.setMatrixAt(bombCount, m4.compose(v, q.setFromAxisAngle(Z, -0.3 - u * 0.9), v2.setScalar(shell.kind === 'napalm' ? 2 : 1.4)));
           bombCount += 1;
         }
-        if (Math.random() < dt * 40) puff(v.x, v.y, v.z, 0.25, 0.25, 0.5, 0.1);
+        if (Math.random() < dt * 40) puff(v.x, v.y, v.z, 0.22, 0.4, 0.6, 0.1);
       } else {
         const from = floors[shell.slot]?.model ? muzzle(shell.slot) : v.set(0, 3, 0);
         const { x: fx, y: fy, z: fz } = from;
@@ -807,13 +971,14 @@ export function createScene(canvas, { calm = false } = {}) {
         const place = (s, out) => out.set(fx + (shell.tx - fx) * s, fy * (1 - s) + Math.sin(s * Math.PI) * lift, fz + (shell.ty - fz) * s);
         place(u, v);
         if (orbCount < 40) {
-          orbs.setMatrixAt(orbCount, m4.compose(v, q.identity(), v2.setScalar(0.075)));
-          orbs.setColorAt(orbCount, shell.kind === 'rakete' ? WARM : TRACER);
+          orbs.setMatrixAt(orbCount, m4.compose(v, q.identity(), v2.setScalar(0.055)));
+          orbs.setColorAt(orbCount, shell.kind === 'rakete' ? WARM : c.setRGB(0.7, 0.3, 0.1));
           orbCount += 1;
         }
         if (shell.kind === 'rakete') {
-          sparks.add(v.x, v.y, v.z, 0, 0, 0, 0.3, FIRE, 1.6, 0.14);
-          if (Math.random() < dt * 60) puff(v.x, v.y, v.z, 0.4, 0.45, 1.1, 0.15);
+          sprites.play(FLASH, v.x, v.y, v.z, 0.7, 0.06, { power: 1.6, tint: FIRE });
+          sparks.add(v.x, v.y, v.z, -2, (Math.random() - 0.5), (Math.random() - 0.5), 0.05, WARM, 3, 0.3, 3);
+          if (Math.random() < dt * 60) puff(v.x, v.y, v.z, 0.32, 0.7, 1.2, 0.15);
         } else if (Math.random() < dt * 40) sparks.add(v.x, v.y, v.z, 0, 0, 0, 0.12, TRACER, 1, 0.3);
       }
     }
@@ -826,17 +991,35 @@ export function createScene(canvas, { calm = false } = {}) {
   }
 
   function drawEffects(run, dt) {
-    for (const [x, y, z, size] of fires) flames.add(x, y, z, size, facing, FIRE, 1, (x * 3.7) % 5);
-    for (const [x, y, z, size] of fires) if (size > 0.8 && Math.random() < dt * 3) puff(x, y + size, z, size, 0.4, 3, 1);
+    for (let i = later.length - 1; i >= 0; i -= 1) if (clock >= later[i].at) explode(...later.splice(i, 1)[0].args);
+    fires.forEach((fire, i) => {
+      if (fire.off) return;
+      const [x, y, z, size] = fire;
+      sprites.flame(x, y, z, size, 1, i * 0.37);
+      if (size > 1.1) sprites.flame(x + size * 0.28, y - 0.05, z + 0.12, size * 0.7, 1, i * 0.37 + 1.3);
+      if (Math.random() < dt * (size > 1.1 ? 1.5 : 0.8) * quality.rich) puff(x, y + size, z, size * 0.75, 0.5, 3.4, 1.1, BLACK);
+      if (Math.random() < dt * 3 * quality.rich) sparks.add(x, y + size * 0.4, z, (Math.random() - 0.3) * 0.7, 1.2 + Math.random(), 0, 0.03, FIRE, 3, 1.4, -0.4);
+    });
+    let hottest = 0;
     for (const f of run.fires) {
       const power = Math.min(1, f.left);
-      for (let i = 0; i < 9; i += 1) {
-        const fx = f.x + ((i + 0.5) / 9 - 0.5) * f.width * 2;
-        flames.add(fx, 0, -1.9 + ((i * 1.7) % 3.9), (0.95 + (i % 3) * 0.25) * power, facing, FIRE, 1.1, i * 0.77);
+      const n = Math.round(21 * (0.55 + 0.45 * quality.rich));
+      for (let i = 0; i < n; i += 1) {
+        const fx = f.x + ((i + 0.5) / n - 0.5) * f.width * 2.1;
+        sprites.flame(fx, -0.08, -2.1 + ((i * 1.7) % 4.2), (1.75 + (i % 4) * 0.5) * power, 0.8, i * 0.77);
       }
-      decals.add(GLOW, f.x, 0.03, 0, f.width * 1.7, FIRE, 0.8 * power);
-      if (Math.random() < dt * 12) puff(f.x + (Math.random() - 0.5) * f.width * 2, 0.8, (Math.random() - 0.5) * 3, 1, 0.4, 2, 1.4);
-      lightUp(f.x, 1, 1, FIRE, 5);
+      decals.add(GLOW, f.x, 0.03, 0, f.width * 2, FIRE, 0.9 * power);
+      if (power > 0.6 && Math.random() < dt * 11 * quality.rich) sprites.play(BOOM, f.x + (Math.random() - 0.5) * f.width * 1.9, 0.5, (Math.random() - 0.5) * 3.4, 1.5 + Math.random() * 0.9, 0.85, { vy: 1.7, grow: 0.5, power: 1.25, tint: 0.3, alpha: 0.9, spin: Math.random() - 0.5 });
+      if (Math.random() < dt * 7 * quality.rich) puff(f.x + (Math.random() - 0.5) * f.width * 2, 1.7, (Math.random() - 0.5) * 3, 1.5, 0.8, 2.8, 1.7, BLACK);
+      for (let i = 0; i < 2; i += 1) if (Math.random() < dt * 25 * quality.rich) sparks.add(f.x + (Math.random() - 0.5) * f.width * 2, 0.6 + Math.random(), (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 1.2, 1.8 + Math.random() * 1.8, 0, 0.04, FIRE, 4, 1.5, -0.5);
+      if (power > hottest) { hottest = power; shared.uFire.value.set(f.x, 0, f.width * 2.4 + 2.5, power * (1.7 + Math.sin(clock * 19) * 0.2 + Math.sin(clock * 31) * 0.15)); }
+    }
+    if (!hottest) shared.uFire.value.w *= Math.max(0, 1 - dt * 5);
+    for (let i = stains.length - 1; i >= 0; i -= 1) {
+      const s = stains[i];
+      s.age += dt;
+      if (s.age > s.life) { stains.splice(i, 1); continue; }
+      marks.add(s.kind, s.x, s.z, s.radius * Math.min(1, 0.55 + s.age * (s.kind === OOZE ? 0.4 : 9)), Math.min(1, (s.life - s.age) * 0.4), s.seed, s.ember * Math.max(0, 1 - s.age / 5), s.wide);
     }
     for (let i = tracers.length - 1; i >= 0; i -= 1) {
       const t = tracers[i];
@@ -854,8 +1037,7 @@ export function createScene(canvas, { calm = false } = {}) {
       const t = w.age / w.life;
       if (t >= 1) waves.splice(i, 1);
       else {
-        decals.add(WAVE, w.x, 0.05, w.z, w.radius * (1 - (1 - t) ** 2.5) * 1.2, w.tint, 1.1 * (1 - t));
-        decals.add(GLOW, w.x, 0.04, w.z, w.radius * 1.8, w.tint, 1.2 * (1 - t));
+        decals.add(GLOW, w.x, 0.04, w.z, w.radius * 1.5, w.tint, 2 * (1 - t) ** 2);
       }
     }
     chunks.forEach((s, i) => {
@@ -867,13 +1049,28 @@ export function createScene(canvas, { calm = false } = {}) {
       s.z += s.vz * dt;
       const size = s.size * Math.min(1, (2.2 - s.age) * 2);
       debris.setMatrixAt(i, m4.compose(v.set(s.x, s.y, s.z), q.setFromAxisAngle(v3.set(0.6, 0.5, 0.6), s.age * s.spin), v2.setScalar(Math.max(0.001, size))));
-      debris.setColorAt(i, c.set('#4d463f'));
+      debris.setColorAt(i, s.hot ? c.setRGB(1 + Math.max(0, 2 - s.age * 2.5), 0.8, 0.6) : c.setScalar(0.8));
+      if (s.hot && s.age < 0.9 && s.y > 0.05) { sparks.add(s.x, s.y, s.z, 0, 0.2, 0, 0.1, FIRE, 2.2, 0.16); if (Math.random() < dt * 26 * quality.rich) puff(s.x, s.y, s.z, 0.13, 0.75, 0.7, 0.2, BLACK); }
     });
     debris.count = chunks.length;
     debris.visible = chunks.length > 0;
     debris.instanceMatrix.needsUpdate = true;
     debris.instanceColor.needsUpdate = true;
     for (let i = chunks.length - 1; i >= 0; i -= 1) if (chunks[i].age > 2.2) chunks.splice(i, 1);
+
+    shellsOut.forEach((s, i) => {
+      s.age += dt;
+      s.vy -= 9 * dt;
+      s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+      if (s.y < s.floor && s.x > -2.6 && s.age < 0.7) { s.y = s.floor; s.vy *= -0.35; s.vx *= 0.6; s.vz *= 0.6; s.spin *= 0.6; }
+      brass.setMatrixAt(i, m4.compose(v.set(s.x, s.y, s.z), q.setFromAxisAngle(v3.set(0.7, 0.2, 0.68), s.age * s.spin), v2.setScalar(0.021)));
+      brass.setColorAt(i, BRASS);
+    });
+    brass.count = shellsOut.length;
+    brass.visible = shellsOut.length > 0;
+    brass.instanceMatrix.needsUpdate = true;
+    brass.instanceColor.needsUpdate = true;
+    for (let i = shellsOut.length - 1; i >= 0; i -= 1) if (shellsOut[i].age > 1.5) shellsOut.splice(i, 1);
 
     if (heliAt) {
       heliAt.age += dt;
@@ -886,19 +1083,26 @@ export function createScene(canvas, { calm = false } = {}) {
       else heli.position.set(heliAt.x, Math.min(heliAt.y, base.y * 1.5) + Math.sin(clock * 1.7) * 0.15, -1.2);
       heli.rotation.z = MathUtils.clamp((heliAt.x - goal) * 0.06, -0.24, 0.1) - (fighting ? 0.1 : 0);
       heli.children[1].rotation.y = clock * 27;
+      if (Math.random() < dt * 10 * quality.rich) { const a = Math.random() * 6.3; sprites.play(SMOKE, heli.position.x + Math.cos(a) * 0.8, 0.15, heli.position.z + 1 + Math.sin(a) * 0.6, 0.7, 1.2, { vx: Math.cos(a) * 2.6, vz: Math.sin(a) * 1.4, vy: 0.2, grow: 1.6, alpha: 0.35, tint: DUST, from: 0.15 }); }
       if (heliAt.x > 20) { heliAt = null; heli.visible = false; }
     }
     if (jetAt) {
       jetAt.x += dt * 24;
       jet.visible = true;
-      jet.position.set(jetAt.x, 10.7, -0.5);
-      if (Math.random() < 0.8) puff(jetAt.x - 1.4, 10.7, -0.5, 0.4, 0.25, 1, 0);
+      const high = view.tall ? 5.2 : GROUND_FLOOR + FLOOR * FLOORS + 0.7;
+      const deep = view.tall ? -0.5 : -3.2;
+      jet.position.set(jetAt.x, high, deep);
+      jet.rotation.x = 0.16;
+      for (const [dx, dz] of [[0, 0], [-2.2, -1.9], [-2.2, 1.9]]) { sprites.play(FLASH, jetAt.x + dx - 1.75, high, dz + deep, 0.9, 0.05, { power: 2, tint: FIRE }); if (Math.random() < 0.6) puff(jetAt.x + dx - 1.9, high, dz + deep, 0.35, 0.4, 0.9, 0); }
+      view.shake = Math.max(view.shake, 0.55);
       if (jetAt.x > 30) { jetAt = null; jet.visible = false; }
     }
     for (let i = rockets.length - 1; i >= 0; i -= 1) {
       if (clock < rockets[i]) continue;
       rockets.splice(i, 1);
-      sparks.burst(1 + Math.random() * 8, 7 + Math.random() * 4, -2, 70, 4.5, 0.16, [WARM, RED, ACID, BLUE][i % 4], 2.4, 1.3, 2);
+      const [fx, fy] = [1 + Math.random() * 8, (view.tall ? 4 : 6.5) + Math.random() * 3];
+      sparks.burst(fx, fy, -2, 110, 5.5, 0.09, [WARM, RED, ACID, BLUE][i % 4], 4.5, 1.6, 2.2);
+      sprites.play(FLASH, fx, fy, -2, 5, 0.2, { power: 1.6, tint: WARM });
     }
     mineMesh.count = Math.min(24, run.mines.length);
     mineMesh.visible = mineMesh.count > 0;
@@ -917,6 +1121,7 @@ export function createScene(canvas, { calm = false } = {}) {
       collapse = 0;
       bodies.length = 0;
       looks.clear();
+      for (const pool of [stains, later, chunks, shellsOut, tracers, waves, sprites.list, sparks.list]) pool.length = 0;
       act = ACTS[game.actOf(run)].id;
       light(null);
     }
@@ -928,8 +1133,9 @@ export function createScene(canvas, { calm = false } = {}) {
       nextStorm = Math.random() < 0.3 ? 0.18 : 4 + Math.random() * 7;
     }
     light(dt);
-    for (const batch of [decals, beams, flames, bars]) batch.begin();
-    flash.intensity = Math.max(0, flash.intensity * (1 - Math.min(1, dt * 14)));
+    for (const batch of [decals, beams, marks, sprites, bars, ...Object.values(crowds)]) batch.begin();
+    flash.intensity = Math.max(0, flash.intensity * (1 - Math.min(1, dt * 9)));
+    punch = Math.max(0, punch - dt * 3);
     moveCamera(dt);
     facing.copy(camera.quaternion);
     syncFloors(run);
@@ -948,8 +1154,26 @@ export function createScene(canvas, { calm = false } = {}) {
       beams.line(v.set(ax, 0, 0), v2.set(ax, 3.4 + Math.sin(clock * 6) * 0.2, 0), 0.035, MARK, 1.4);
     }
     sparks.update(dt);
-    smoke.update(dt);
-    for (const batch of [decals, beams, flames, bars]) batch.end();
+    for (const batch of [decals, beams, marks, bars, ...Object.values(crowds)]) batch.end();
+    sprites.end(dt, camera);
+    if (grade) {
+      const u = grade.uniforms;
+      u.uTime.value = clock;
+      u.uExposure.value = mood.exposure * (1 + punch * 0.18);
+      u.uPunch.value = calm ? 0 : punch;
+      u.uShadow.value.copy(mood.shadow);
+      u.uGain.value.copy(mood.gain);
+      const bends = waves.filter((w) => w.bend).slice(-4);
+      u.uWaves.value.forEach((slot, i) => {
+        const w = bends[i];
+        if (!w || calm) { slot.w = 0; return; }
+        const t = w.age / w.life;
+        v.set(w.x, w.y, w.z);
+        const reach = v2.copy(v).applyMatrix4(camera.matrixWorldInverse).z;
+        v.project(camera);
+        slot.set((v.x + 1) / 2, (v.y + 1) / 2, ((1 - (1 - t) ** 2) * w.radius * 1.9 * camera.projectionMatrix.elements[5]) / Math.max(1, -reach) / 2, w.bend * (1 - t) ** 1.5);
+      });
+    }
 
     renderer.info.reset();
     if (composer) composer.render(dt);
@@ -961,7 +1185,9 @@ export function createScene(canvas, { calm = false } = {}) {
     const stage = new Scene();
     const lit = new DirectionalLight('#fff0dc', 3.2);
     lit.position.set(2, 4, 4);
-    stage.add(lit, new HemisphereLight('#b8c4d8', '#5a4a40', 2.6));
+    stage.add(lit, new HemisphereLight('#b8c4d8', '#5a4a40', 2.2));
+    stage.environment = surroundings[0];
+    stage.environmentIntensity = 1.6;
     const lens = new PerspectiveCamera(20, 1, 0.1, 40);
     const shot = new WebGLRenderTarget(size, size, { samples: 4, type: HalfFloatType });
     const pixels = new Uint16Array(size * size * 4);
@@ -1002,24 +1228,30 @@ export function createScene(canvas, { calm = false } = {}) {
     };
     const group = (...meshes) => new Group().add(...meshes);
     const mesh = (geometry, x = 0, y = 0, z = 0) => { const one = new Mesh(geometry, solid); one.position.set(x, y, z); return one; };
-    const spotsBefore = shared.uSpots.value.slice();
-    shared.uSpots.value.fill(0);
+    const spotsBefore = shared.uSpots.value.map((s) => s.w);
+    for (const s of shared.uSpots.value) s.w = 0;
+    const farBefore = shared.uFar.value.clone();
+    shared.uFar.value.set(0, 0, 900, 999);
+    const wetBefore = shared.uWet.value;
+    shared.uWet.value = 0;
+    /** Eine Figur allein auf der Bühne. */
+    const pose = (figure, gear, row, x = 0, z = 0, yaw = 0, size = 1, y = 0) => { const one = new Crowd(assets.figures[figure], 1, { gear }); one.begin(); one.put(m4.compose(v.set(x, y, z), q.setFromAxisAngle(models.UP, yaw), v2.setScalar(size)), WHITE, row); one.end(); for (const g of one.meshes) g.receiveShadow = false; return one.meshes; };
+    const men = (list) => list.flatMap((one) => { const { start, length } = SOLDIER_ROWS[one.clip]; return pose('soldat', one.gear, start + (one.shoots || one.mans ? 0.7 : 0.2) * length, one.x, one.z, Math.PI / 2 + one.turn, 1, one.y); });
     const result = {};
     for (const { id } of WEAPONS) {
       const model = models.weaponModel(id, 1);
       const scharf = id === 'scharf';
-      result[id] = take(group(mesh(model.base), mesh(model.gun, ...model.pivot)), scharf ? -0.35 : -0.55, id === 'moerser' ? 0.6 : 0.62, scharf ? 1.55 : 1.5, 0.35);
+      result[id] = take(group(mesh(model.base), ...(model.gun ? [mesh(model.gun, ...model.pivot)] : []), ...men(model.crew)), scharf ? -0.35 : -0.55, id === 'moerser' ? 0.6 : 0.62, scharf ? 1.55 : 1.5, 0.35);
     }
     for (const { id, boss } of ZOMBIES) {
-      const geometry = models.ZOMBIE_MODELS[id][0]();
-      const body = new Mesh(geometry, solid);
-      body.rotation.y = -0.5;
-      result[id] = take(group(body), 0, TALL[id] * 0.46, TALL[id] * (id === 'kriecher' ? 1.7 : boss ? 1.12 : 1.15));
+      const [figure, clip, gear, big = 1] = BODIES[id][0];
+      const low = id === 'kriecher';
+      result[id] = take(group(...pose(figure, gear, ZOMBIE_ROWS[clip].start + 6, 0, 0, low ? -0.9 : -0.35, big)), 0, low ? 0.2 : TALL[id] * 0.44, low ? 1.3 : TALL[id] * (boss ? 1.05 : 1));
     }
     result.mauer = take(group(mesh(models.armor(4))), 0.15, 0.7, 1.9, 1.1);
     result.draht = take(group(mesh(models.wire(2))), 1, 0.3, 1.7, 0.9);
     result.minen = take(group(mesh(models.mine(), -0.12), mesh(models.mine(), 0.14, 0, 0.12)), 0, 0.05, 0.42, 0.3);
-    result.werkstatt = take(group(mesh(models.workshop(3))), -1.35, 0.6, 1.75, 0.2);
+    result.werkstatt = take(group(mesh(models.workshop(3)), ...men(models.workers(3))), -1.35, 0.6, 1.75, 0.2);
     const head = mesh(models.lamp());
     head.rotation.z = -0.4;
     result.licht = take(group(head), 0, 0, 0.55, 0.9);
@@ -1030,7 +1262,9 @@ export function createScene(canvas, { calm = false } = {}) {
     result.napalm = take(group(flame), 0, 0.3, 0.8);
     result.heli = take(group(mesh(models.heli()), mesh(models.rotor(), 0.15, 0.56)), -0.3, 0.05, 2.7, 0.4);
     result.festung = take(group(mesh(models.tower(2)), mesh(models.room(1), 0, floorY(0)), mesh(models.room(2), 0, floorY(1)), mesh(models.armor(3))), -1.15, 2.4, 5.6, 0.45);
-    shared.uSpots.value.set(spotsBefore);
+    shared.uSpots.value.forEach((s, i) => { s.w = spotsBefore[i]; });
+    shared.uFar.value.copy(farBefore);
+    shared.uWet.value = wetBefore;
     shot.dispose();
     renderer.setClearAlpha(1);
     return result;

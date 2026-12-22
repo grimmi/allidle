@@ -1,7 +1,7 @@
 // Alle Inhalte und Balancing-Werte von „Sperrzone“.
 
 // Bei jeder Veröffentlichung hochzählen, wird im Startmenü angezeigt.
-export const VERSION = { number: 1, date: '22.12.2026' };
+export const VERSION = { number: 2, date: '22.12.2026' };
 
 // Das Feld von der Seite: x ist der Abstand zur Festung, y die Tiefe der Straße von -HALF_DEPTH bis +HALF_DEPTH.
 export const SPAWN_X = 12.5;

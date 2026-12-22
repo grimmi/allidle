@@ -57,8 +57,8 @@ Das Zugspiel ist unter `zug/js/` genauso aufgeteilt, dazu kommt `scene.js` mit d
 
 Gespeichert wird zwischen den Wellen. Die Grafik schaltet auf schwachen Geräten von selbst herunter, in der Pause lässt sie sich fest einstellen.
 
-„Sperrzone“ unter `horde/js/` ist genauso aufgeteilt, nur ohne `map.js`. Die Spiellogik kennt bloß den Abstand zur Festung und die Lage quer zur Straße. Wie das aussieht, entscheidet `scene.js`: hochkant eine Bastion, auf die die Horde von oben zuläuft, im Querformat ein Turm in Seitenansicht.
+„Sperrzone“ unter `horde/js/` ist genauso aufgeteilt, nur ohne `map.js`. Die Spiellogik kennt bloß den Abstand zur Festung und die Lage quer zur Straße. Wie das aussieht, entscheidet `scene.js`: hochkant eine Bastion, auf die die Horde von oben zuläuft, im Querformat ein Turm in Seitenansicht. Figuren, Requisiten und Oberflächen stammen aus freien Vorlagen (CC0, Nachweis in `horde/assets/LIESMICH.md`); `assets.js` lädt sie, `material.js` enthält die Oberflächen, `figures.js` die Bewegungen und `effects.js` Feuer, Rauch und Bildstimmung. Die Skripte zum Umrechnen liegen in `tools/horde/`.
 
 Die Spielstände liegen im `localStorage` des Browsers. In Fabrik und Zugspiel lassen sie sich als Text exportieren und importieren. Die IDs in `data.js` stehen in Spielständen, also nachträglich nicht umbenennen.
 
-Schriften: Barlow Semi Condensed, Grenze Gotisch und Saira Stencil One, alle SIL Open Font License (`fonts/LICENSE-*.txt`). 3D: Three.js, MIT (`licht/vendor/LICENSE-three.txt`).
+Schriften: Barlow Semi Condensed, Grenze Gotisch und Saira Stencil One, alle SIL Open Font License (`fonts/LICENSE-*.txt`). 3D: Three.js, MIT (`licht/vendor/LICENSE-three.txt`, `horde/vendor/LICENSE-three.txt`).
