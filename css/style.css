@@ -1,0 +1,251 @@
+/* Farben nach Werkhalle: resedagrüner Maschinenlack, Aluschilder, Signalgelb.
+   Gelb bedeutet überall: Das kannst du jetzt drücken. */
+@font-face {
+  font-family: 'Barlow Semi Condensed';
+  src: url('../fonts/barlow-semi-condensed-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Barlow Semi Condensed';
+  src: url('../fonts/barlow-semi-condensed-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --enamel: #5d7355;
+  --plate: #e4e8e3;
+  --plate-line: #bcc4bb;
+  --ink: #1b211c;
+  --ink-soft: #4c574c;
+  --display: #1b211c;
+  --display-soft: #a9b8a6;
+  --signal: #f5bd1f;
+  --signal-dark: #b98708;
+  --off: #cdd3cc;
+  --danger: #a3241a;
+  --radius: 6px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--enamel);
+  color: var(--ink);
+  font: 500 1.0625rem/1.4 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+h1, h2, p, ul, dl, dd { margin: 0; }
+ul { padding: 0; list-style: none; }
+h2 { font-size: 1.25rem; line-height: 1.2; }
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible { outline: 3px solid #1d5fd1; outline-offset: 2px; }
+
+/* --- Anzeige und Band --- */
+.display {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--display);
+  color: #f4f6f2;
+}
+.display-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  gap: 0 1rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: .75rem 1rem;
+}
+.display h1 { font-size: 1.25rem; color: var(--display-soft); }
+.money { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; line-height: 1.05; white-space: nowrap; }
+.rate { color: var(--display-soft); text-align: right; }
+
+.belt {
+  position: relative;
+  height: 22px;
+  overflow: hidden;
+  border-bottom: 6px solid #0f1310;
+  background: repeating-linear-gradient(90deg, #39433a 0 22px, #2f3830 22px 24px) 0 100% / 240px 6px repeat-x;
+}
+.belt.running { animation: belt 4s linear infinite; }
+@keyframes belt { to { background-position: 240px 100%; } }
+.part {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  background: var(--display-soft);
+  animation: part var(--travel) linear forwards;
+}
+.part.hand { background: var(--signal); }
+@keyframes part { from { transform: translateX(-12px); } to { transform: translateX(100vw); } }
+
+/* --- Aufteilung --- */
+main {
+  display: grid;
+  gap: 1rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 3rem;
+}
+.plate { background: var(--plate); border-radius: var(--radius); padding: 1rem; min-width: 0; }
+.plate-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.hint { color: var(--ink-soft); }
+
+@media (min-width: 60rem) {
+  main {
+    grid-template: 'work machines upgrades' auto 'company machines upgrades' 1fr / 17rem minmax(0, 1fr) 19rem;
+    align-items: start;
+  }
+  .work { grid-area: work; }
+  .machines { grid-area: machines; }
+  .upgrades { grid-area: upgrades; }
+  .company { grid-area: company; }
+}
+
+/* --- Knöpfe --- */
+.press {
+  display: grid;
+  gap: .125rem;
+  width: 100%;
+  padding: 1.5rem 1rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--signal);
+  box-shadow: 0 6px 0 var(--signal-dark);
+  margin-bottom: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.press strong { font-size: 1.5rem; line-height: 1.2; }
+.press:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--signal-dark); }
+
+.buy {
+  /* --progress: wie viel vom Preis schon da ist */
+  padding: .5rem .75rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--signal);
+  font-weight: 700;
+}
+.buy:not(:disabled):hover { background: #ffcb38; }
+.buy:disabled {
+  cursor: default;
+  color: var(--ink-soft);
+  background: linear-gradient(90deg, #b3beb1 var(--progress, 0%), var(--off) 0);
+}
+.wide { width: 100%; padding-block: .75rem; }
+.quiet {
+  padding: .5rem .75rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 4px;
+  background: none;
+}
+.quiet:hover { background: #d3dad2; }
+.danger { color: var(--danger); border-color: currentColor; }
+
+.amounts { display: flex; border: 1px solid var(--ink-soft); border-radius: 4px; overflow: hidden; }
+.amounts button { min-width: 3rem; padding: .375rem .625rem; border: 0; background: none; }
+.amounts button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.amounts button:focus-visible { outline-offset: -3px; }
+
+/* --- Maschinen --- */
+.machine {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) 9.5rem;
+  align-items: center;
+  gap: .25rem .75rem;
+  padding: .75rem 0;
+  border-top: 1px solid var(--plate-line);
+}
+.machines ul { margin-top: .75rem; }
+.machine .count { font-size: 1.75rem; font-weight: 700; line-height: 1; text-align: right; }
+.machine h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
+.machine p { color: var(--ink-soft); font-size: 1rem; line-height: 1.3; }
+.machine .buy { display: grid; line-height: 1.25; min-height: 3.25rem; align-content: center; }
+.machine .buy span { font-weight: 500; }
+.machine.locked :is(.count, h3) { color: var(--ink-soft); }
+
+/* --- Verbesserungen --- */
+.upgrades ul { display: grid; gap: .5rem; }
+.upgrades h2 { margin-bottom: .75rem; }
+.upgrade { display: grid; grid-template-columns: 1fr auto; gap: 0 .75rem; width: 100%; text-align: left; }
+.upgrade span { font-weight: 500; }
+.upgrade .effect { grid-column: 1 / -1; }
+.upgrade .price { white-space: nowrap; }
+
+/* --- Firma --- */
+.company { display: grid; gap: .75rem; }
+.company dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .25rem 0; }
+.company dt { color: var(--ink-soft); }
+.company dd { font-weight: 700; text-align: right; }
+
+/* --- Dialoge --- */
+dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--plate);
+  color: var(--ink);
+}
+dialog::backdrop { background: rgb(15 19 16 / .7); }
+dialog h2 { margin-bottom: .5rem; font-size: 1.5rem; }
+dialog p { margin-bottom: 1rem; }
+dialog label { font-weight: 700; }
+dialog textarea {
+  width: 100%;
+  margin: .25rem 0 .5rem;
+  padding: .5rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font: 1rem/1.35 ui-monospace, monospace;
+  resize: vertical;
+}
+.message { min-height: 1.4em; font-weight: 700; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.noscript { padding: 2rem 1rem; text-align: center; color: #fff; }
+
+@media (max-width: 40rem) {
+  .display-row { grid-template-columns: 1fr auto; }
+  .display h1 { display: none; }
+  .money { font-size: 1.75rem; }
+  .machine { grid-template-columns: 2.5rem minmax(0, 1fr) 8rem; column-gap: .625rem; }
+  .machine .count { font-size: 1.375rem; }
+  .machine .each { display: none; }
+
+  /* Verbesserungen seitlich wischen, damit die Maschinen in Reichweite bleiben */
+  .upgrades ul {
+    grid-auto-flow: column;
+    grid-auto-columns: min(15rem, 80%);
+    margin: 0 -1rem;
+    padding: 0 1rem .25rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding: 1rem;
+  }
+  .upgrades li { display: grid; scroll-snap-align: start; }
+  .upgrade { align-content: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .belt.running { animation: none; }
+  .part { display: none; }
+}

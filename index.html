@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>allidle</title>
+  <meta name="description" content="Ein Idle Game: von der Werkbank zur Nanofabrik.">
+  <meta name="theme-color" content="#1b211c">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/barlow-semi-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="display">
+    <div class="display-row">
+      <h1>allidle</h1>
+      <p class="money" id="money">0 €</p>
+      <p class="rate" id="rate">0 € pro Sekunde</p>
+    </div>
+    <div class="belt" id="belt" aria-hidden="true"></div>
+  </header>
+
+  <noscript><p class="noscript">Dieses Spiel braucht JavaScript.</p></noscript>
+
+  <main>
+    <section class="work" aria-label="Handarbeit">
+      <button class="press" id="press" type="button">
+        <strong>Werkstück fertigen</strong>
+        <span id="click-value">+1 €</span>
+      </button>
+    </section>
+
+    <section class="upgrades plate" aria-labelledby="upgrades-title">
+      <h2 id="upgrades-title">Verbesserungen</h2>
+      <ul id="upgrades"></ul>
+      <p class="hint" id="upgrades-empty">Neue Verbesserungen kommen mit mehr Umsatz und mehr Maschinen.</p>
+    </section>
+
+    <section class="machines plate" aria-labelledby="machines-title">
+      <div class="plate-head">
+        <h2 id="machines-title">Maschinen</h2>
+        <div class="amounts" id="amounts" role="group" aria-label="Kaufmenge">
+          <button type="button" data-amount="1" aria-pressed="true">1×</button>
+          <button type="button" data-amount="10" aria-pressed="false">10×</button>
+          <button type="button" data-amount="max" aria-pressed="false">Max</button>
+        </div>
+      </div>
+      <ul id="machines"></ul>
+    </section>
+
+    <section class="company plate" aria-labelledby="company-title">
+      <h2 id="company-title">Firma</h2>
+      <dl>
+        <div><dt>Umsatz dieser Firma</dt><dd id="run-earned"></dd></div>
+        <div><dt>Umsatz insgesamt</dt><dd id="lifetime-earned"></dd></div>
+        <div><dt>Patente</dt><dd id="patents"></dd></div>
+      </dl>
+      <p class="hint" id="patent-hint"></p>
+      <button class="buy wide" id="sell" type="button"></button>
+      <button class="quiet" id="open-save" type="button">Spielstand verwalten</button>
+    </section>
+  </main>
+
+  <dialog id="offline-dialog" aria-labelledby="offline-title">
+    <form method="dialog">
+      <h2 id="offline-title">Die Fabrik lief weiter</h2>
+      <p id="offline-text"></p>
+      <button class="buy wide">Einnahmen ansehen</button>
+    </form>
+  </dialog>
+
+  <dialog id="sell-dialog" aria-labelledby="sell-title">
+    <form method="dialog">
+      <h2 id="sell-title">Firma verkaufen?</h2>
+      <p id="sell-text"></p>
+      <div class="actions">
+        <button class="quiet" value="cancel">Behalten</button>
+        <button class="buy" value="sell">Firma verkaufen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <form method="dialog">
+      <h2 id="save-title">Spielstand</h2>
+      <p>Das Spiel speichert automatisch in diesem Browser. Mit dem Text unten kannst du den Spielstand sichern oder auf ein anderes Gerät übertragen.</p>
+      <label for="save-text">Spielstand als Text</label>
+      <textarea id="save-text" rows="5" spellcheck="false" autocomplete="off"></textarea>
+      <p class="message" id="save-message" role="status"></p>
+      <div class="actions">
+        <button class="quiet" type="button" id="save-copy">Kopieren</button>
+        <button class="quiet" type="button" id="save-import">Text laden</button>
+        <button class="quiet danger" type="button" id="save-reset">Alles löschen</button>
+        <button class="buy" value="close">Schließen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="paused-dialog" aria-labelledby="paused-title">
+    <h2 id="paused-title">In einem anderen Tab geöffnet</h2>
+    <p>Damit sich die Spielstände nicht überschreiben, ist das Spiel hier angehalten.</p>
+    <button class="buy wide" type="button" id="resume">Hier weiterspielen</button>
+  </dialog>
+</body>
+</html>

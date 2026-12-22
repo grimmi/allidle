@@ -1,0 +1,30 @@
+# allidle
+
+Ein Idle Game im Browser: von der Werkbank zur Nanofabrik. Reines HTML, CSS und JavaScript, ohne Server und ohne Build-Schritt.
+
+## Lokal starten
+
+```sh
+npm start        # http://localhost:8000, braucht Python 3
+npm test         # Tests der Spiellogik, braucht Node 22 oder neuer
+npm run balance  # simuliert einen Spieler und zeigt, wann er was erreicht
+```
+
+`index.html` direkt per Doppelklick zu öffnen funktioniert nicht, weil Browser JavaScript-Module nur über HTTP laden. Es gibt keine Abhängigkeiten zu installieren.
+
+## Veröffentlichen mit GitHub Pages
+
+Einmalig auf GitHub: **Settings → Pages → Build and deployment**, dort „Deploy from a branch“ und den Branch `main` mit Ordner `/ (root)` wählen. Danach ist jeder Push auf `main` nach ein bis zwei Minuten unter <https://grimmi.github.io/allidle/> online.
+
+## Aufbau
+
+| Datei | Inhalt |
+| --- | --- |
+| `js/data.js` | Maschinen, Verbesserungen und alle Balancing-Werte |
+| `js/game.js` | Spiellogik ohne Oberfläche |
+| `js/main.js` | Oberfläche, Speichern, Spielablauf |
+| `js/format.js` | Zahlen- und Zeitformat |
+
+Der Spielstand liegt im `localStorage` des Browsers und lässt sich im Spiel als Text exportieren und importieren. Die IDs in `data.js` stehen in Spielständen, also nachträglich nicht umbenennen.
+
+Schrift: Barlow Semi Condensed, SIL Open Font License (`fonts/LICENSE-Barlow.txt`).

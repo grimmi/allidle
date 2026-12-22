@@ -1,0 +1,58 @@
+// Alle Spielinhalte und Balancing-Werte. Neue Maschinen oder Upgrades hier eintragen.
+
+export const COST_GROWTH = 1.15; // jede weitere Maschine kostet 15 % mehr
+export const PATENT_BASE = 1e9; // Gesamtumsatz für das erste Patent
+export const PATENT_BONUS = 0.05; // +5 % Einnahmen je Patent
+export const MAX_OFFLINE_SECONDS = 12 * 3600;
+
+// cost: Preis der ersten Maschine, rate: Einnahmen pro Sekunde und Stück
+export const MACHINES = [
+  { id: 'werkbank', name: 'Werkbank', cost: 10, rate: 0.2, text: 'Schraubstock, Feile, ruhige Hand.' },
+  { id: 'drehbank', name: 'Drehbank', cost: 120, rate: 1.5, text: 'Dreht Wellen, während du Kaffee holst.' },
+  { id: 'stanze', name: 'Stanzpresse', cost: 1400, rate: 11, text: 'Ein Hub, ein Blech, sehr laut.' },
+  { id: 'schweissroboter', name: 'Schweißroboter', cost: 16e3, rate: 75, text: 'Macht nie Pause und braucht keine Brille.' },
+  { id: 'fliessband', name: 'Fließband', cost: 180e3, rate: 500, text: 'Bringt die Arbeit zu den Maschinen.' },
+  { id: 'montagehalle', name: 'Montagehalle', cost: 2.1e6, rate: 3500, text: 'Hier wird aus Teilen ein Produkt.' },
+  { id: 'chemiewerk', name: 'Chemiewerk', cost: 26e6, rate: 25e3, text: 'Kunststoffe, Lacke, interessante Gerüche.' },
+  { id: 'chipfabrik', name: 'Chipfabrik', cost: 340e6, rate: 180e3, text: 'Staubfrei seit 412 Tagen.' },
+  { id: 'gigafabrik', name: 'Gigafabrik', cost: 4.8e9, rate: 1.4e6, text: 'Vom anderen Ende der Halle sieht man die Erdkrümmung.' },
+  { id: 'nanofabrik', name: 'Nanofabrik', cost: 72e9, rate: 11e6, text: 'Setzt Produkte Atom für Atom zusammen.' },
+];
+
+// Jede Maschine bekommt diese Upgrades. price ist ein Vielfaches ihres Grundpreises.
+const MACHINE_TIERS = [
+  { count: 10, price: 20, name: 'Geölte Lager' },
+  { count: 25, price: 160, name: 'Zweite Schicht' },
+  { count: 50, price: 5e3, name: 'Präzisionsführung' },
+  { count: 100, price: 6e6, name: 'Nachtschicht' },
+  { count: 150, price: 6e9, name: 'Volle Vernetzung' },
+  { count: 200, price: 7e12, name: 'Selbstoptimierung' },
+];
+
+// Wirkungen:
+//   machine + factor  Einnahmen einer Maschinenart multiplizieren
+//   factor            alle Einnahmen multiplizieren
+//   clickFactor       Grundwert der Handarbeit multiplizieren
+//   clickShare        Handarbeit bringt zusätzlich diesen Anteil der Einnahmen pro Sekunde
+// Freischaltung: count (Stückzahl der Maschine) oder earned (Umsatz seit Gründung der Firma)
+export const UPGRADES = [
+  { id: 'hand1', name: 'Gutes Werkzeug', cost: 50, earned: 25, clickFactor: 2 },
+  { id: 'hand2', name: 'Ergonomischer Griff', cost: 600, earned: 300, clickFactor: 2 },
+  { id: 'hand3', name: 'Pneumatikhammer', cost: 8e3, earned: 4e3, clickShare: 0.02 },
+  { id: 'hand4', name: 'Meisterbrief', cost: 400e3, earned: 200e3, clickShare: 0.03 },
+  { id: 'hand5', name: 'Exoskelett', cost: 60e6, earned: 30e6, clickShare: 0.05 },
+  { id: 'alle1', name: 'Qualitätssiegel', cost: 50e3, earned: 25e3, factor: 1.2 },
+  { id: 'alle2', name: 'Just-in-time-Lieferung', cost: 5e6, earned: 2.5e6, factor: 1.25 },
+  { id: 'alle3', name: 'Eigener Gleisanschluss', cost: 500e6, earned: 250e6, factor: 1.3 },
+  { id: 'alle4', name: 'Weltmarktführer', cost: 50e9, earned: 25e9, factor: 1.5 },
+  ...MACHINES.flatMap((m) =>
+    MACHINE_TIERS.map((t) => ({
+      id: `${m.id}${t.count}`,
+      name: t.name,
+      cost: m.cost * t.price,
+      machine: m.id,
+      count: t.count,
+      factor: 2,
+    })),
+  ),
+];
